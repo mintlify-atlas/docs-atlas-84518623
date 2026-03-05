@@ -1,0 +1,355 @@
+---
+title: 'Initial Deployment Setup'
+description: 'Complete guide to set up the Bolsa de Empleo MisMinistros application for the first time'
+icon: 'rocket'
+---
+
+## Overview
+
+This guide walks you through the initial setup and deployment of the Bolsa de Empleo MisMinistros application, including both the API and Web components.
+
+## System Requirements
+
+### Software Dependencies
+
+- **.NET 8.0 SDK**: Required for building and running both API and Web applications
+- **SQL Server**: Microsoft SQL Server (Express, Developer, or Enterprise edition)
+- **Visual Studio 2022** (recommended) or **VS Code** with C# extension
+- **Git**: For version control and cloning the repository
+
+### Hardware Requirements
+
+- **CPU**: 2+ cores recommended
+- **RAM**: 4GB minimum, 8GB recommended
+- **Storage**: 2GB+ available disk space
+- **OS**: Windows 10/11, Linux (Ubuntu 20.04+), or macOS
+
+<Warning>
+For production deployments, ensure you have adequate resources based on expected load. Consider using SQL Server Standard or Enterprise edition for better performance and scalability.
+</Warning>
+
+## Environment Setup
+
+<Steps>
+
+<Step title="Install .NET 8.0 SDK">
+
+Download and install the .NET 8.0 SDK from the [official Microsoft website](https://dotnet.microsoft.com/download/dotnet/8.0).
+
+Verify the installation:
+
+```bash
+dotnet --version
+```
+
+You should see version 8.0.x displayed.
+
+</Step>
+
+<Step title="Install SQL Server">
+
+For development:
+- Download [SQL Server Express](https://www.microsoft.com/sql-server/sql-server-downloads)
+- Install SQL Server Management Studio (SSMS) for database management
+
+For production:
+- Install SQL Server Standard or Enterprise edition
+- Configure appropriate security settings
+- Enable SQL Server authentication if needed
+
+</Step>
+
+<Step title="Clone the Repository">
+
+Clone the project repository to your local machine:
+
+```bash
+git clone <repository-url>
+cd <project-directory>
+```
+
+</Step>
+
+<Step title="Restore NuGet Packages">
+
+Restore all required dependencies for both projects:
+
+```bash
+# Restore API dependencies
+cd Appi_MisMinistros
+dotnet restore
+
+# Restore Web dependencies
+cd ../WebMisMinistros
+dotnet restore
+```
+
+</Step>
+
+</Steps>
+
+## Database Setup
+
+<Steps>
+
+<Step title="Create Database">
+
+Connect to your SQL Server instance and create the database:
+
+```sql
+CREATE DATABASE DbEmpleoCR;
+```
+
+Alternatively, the database will be created automatically when you run migrations if it doesn't exist.
+
+</Step>
+
+<Step title="Configure Connection String">
+
+Update the connection string in `Appi_MisMinistros/appsettings.json`:
+
+```json
+"ConnectionStrings": {
+  "ConexionPorDefecto": "Data Source=YOUR_SERVER;Initial Catalog=DbEmpleoCR;Integrated Security=True;TrustServerCertificate=true"
+}
+```
+
+Replace `YOUR_SERVER` with your SQL Server instance name (e.g., `localhost\\SQLEXPRESS` or `.\\SQLEXPRESS`).
+
+<Note>
+For SQL Server authentication instead of Windows authentication, use:
+```
+Data Source=YOUR_SERVER;Initial Catalog=DbEmpleoCR;User Id=YOUR_USER;Password=YOUR_PASSWORD;TrustServerCertificate=true
+```
+</Note>
+
+</Step>
+
+<Step title="Run Database Migrations">
+
+Apply Entity Framework migrations to create the database schema:
+
+```bash
+cd Appi_MisMinistros
+dotnet ef database update
+```
+
+This will create the following tables:
+- `Tb_Usuarios`: User accounts
+- `Tb_Roles`: User roles
+- `Tb_UsuarioRol`: User-role relationships (many-to-many)
+
+If you need to create a new migration in the future:
+
+```bash
+dotnet ef migrations add MigrationName
+dotnet ef database update
+```
+
+</Step>
+
+<Step title="Verify Database Schema">
+
+Connect to the database using SSMS or your preferred tool and verify that the tables have been created successfully:
+
+```sql
+USE DbEmpleoCR;
+GO
+
+SELECT TABLE_NAME 
+FROM INFORMATION_SCHEMA.TABLES 
+WHERE TABLE_TYPE = 'BASE TABLE';
+```
+
+</Step>
+
+</Steps>
+
+## Initial Configuration
+
+<Steps>
+
+<Step title="Configure JWT Settings">
+
+Update JWT configuration in `Appi_MisMinistros/appsettings.json`:
+
+```json
+"Jwt": {
+  "Issuer": "https://localhost:7178",
+  "Audience": "https://localhost:7109",
+  "SecretKey": "YOUR_SECURE_SECRET_KEY_HERE"
+}
+```
+
+<Warning>
+**Production Security**: 
+- Generate a strong, unique secret key (minimum 32 characters)
+- Store sensitive values in environment variables or Azure Key Vault
+- Update Issuer and Audience URLs to match your production domains
+- Never commit secret keys to version control
+</Warning>
+
+</Step>
+
+<Step title="Configure Session Settings">
+
+The Web application session settings are configured in `WebMisMinistros/Program.cs`:
+
+- **IdleTimeout**: 30 minutes (configurable)
+- **HttpOnly**: Enabled for security
+- **IsEssential**: Required for GDPR compliance
+
+To modify session timeout, edit `Program.cs:17`:
+
+```csharp
+options.IdleTimeout = TimeSpan.FromMinutes(30);
+```
+
+</Step>
+
+<Step title="Set Environment Variables">
+
+For development, the application reads from `appsettings.Development.json`. For production, set environment variables:
+
+**Windows (PowerShell):**
+```powershell
+$env:ASPNETCORE_ENVIRONMENT="Production"
+$env:ConnectionStrings__ConexionPorDefecto="Your_Connection_String"
+$env:Jwt__SecretKey="Your_Secret_Key"
+```
+
+**Linux/macOS:**
+```bash
+export ASPNETCORE_ENVIRONMENT=Production
+export ConnectionStrings__ConexionPorDefecto="Your_Connection_String"
+export Jwt__SecretKey="Your_Secret_Key"
+```
+
+</Step>
+
+</Steps>
+
+## First-Time Launch
+
+<Steps>
+
+<Step title="Start the API">
+
+Run the API application:
+
+```bash
+cd Appi_MisMinistros
+dotnet run
+```
+
+The API will start on:
+- **HTTPS**: `https://localhost:7178`
+- **HTTP**: `http://localhost:5178`
+
+Verify the API is running by accessing the Swagger UI at:
+```
+https://localhost:7178/swagger
+```
+
+</Step>
+
+<Step title="Start the Web Application">
+
+In a new terminal, run the Web application:
+
+```bash
+cd WebMisMinistros
+dotnet run
+```
+
+The Web app will start on:
+- **HTTPS**: `https://localhost:7109`
+- **HTTP**: `http://localhost:5109`
+
+Access the application at:
+```
+https://localhost:7109
+```
+
+</Step>
+
+<Step title="Verify Configuration">
+
+Test the following:
+
+1. **Web Application**: Navigate to the login page (default route: `/Acceso/Login`)
+2. **API Endpoints**: Use Swagger UI to test API endpoints
+3. **Database Connection**: Check that the API can connect to SQL Server
+4. **JWT Authentication**: Verify that authentication works correctly
+
+</Step>
+
+</Steps>
+
+## First-Time Configuration Checklist
+
+Before deploying to production, ensure you have completed:
+
+- [ ] Updated connection strings for production database
+- [ ] Generated and configured a secure JWT secret key
+- [ ] Updated JWT Issuer and Audience to production URLs
+- [ ] Configured CORS policies for allowed origins
+- [ ] Set up SSL/TLS certificates
+- [ ] Created initial admin user accounts
+- [ ] Tested database connectivity
+- [ ] Verified Entity Framework migrations
+- [ ] Configured logging and monitoring
+- [ ] Set up backup strategies for the database
+- [ ] Reviewed security settings (HSTS, HTTPS redirection)
+- [ ] Configured session timeout appropriately
+- [ ] Set production environment variables
+
+<Warning>
+**Production Considerations:**
+
+- Disable Swagger UI in production (currently enabled in all environments)
+- Use proper certificate validation (remove `TrustServerCertificate=true` with valid certificates)
+- Implement rate limiting and request throttling
+- Set up application monitoring and logging
+- Configure proper error handling (avoid exposing stack traces)
+- Use a reverse proxy (IIS, Nginx, or Apache) for production hosting
+</Warning>
+
+## Troubleshooting
+
+### Database Connection Issues
+
+If you encounter connection errors:
+
+1. Verify SQL Server is running: Check Windows Services or run `sqlcmd -S .\\SQLEXPRESS -Q "SELECT @@VERSION"`
+2. Confirm the connection string format matches your SQL Server instance
+3. Ensure SQL Server authentication mode is configured correctly
+4. Check firewall rules allow connections to SQL Server
+
+### Migration Errors
+
+If migrations fail:
+
+```bash
+# Remove the last migration
+dotnet ef migrations remove
+
+# Recreate the migration
+dotnet ef migrations add InitialCreate
+dotnet ef database update
+```
+
+### JWT Authentication Issues
+
+If authentication fails:
+
+1. Verify the JWT configuration matches between API and Web
+2. Ensure SecretKey is at least 32 characters long
+3. Check that Issuer and Audience URLs are correct
+4. Validate token expiration settings
+
+## Next Steps
+
+- Review [Configuration Options](/deployment/configuration) for detailed settings
+- Learn about [Docker Deployment](/deployment/docker) for containerized hosting
+- Explore [API Reference](/api-reference/authentication) for integration details

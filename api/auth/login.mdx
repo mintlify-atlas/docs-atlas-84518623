@@ -1,0 +1,183 @@
+---
+title: 'Login Authentication'
+description: 'Authenticate users and receive JWT tokens'
+---
+
+## POST /api/Acceso/auth/login
+
+Authenticates a user with email and password credentials. Returns a JWT token that is stored in an HTTP-only cookie and also returned in the response body.
+
+<Note>
+  This endpoint uses the `[AllowAnonymous]` attribute, meaning it can be accessed without authentication.
+</Note>
+
+### Request Body
+
+<ParamField body="Correo" type="string" required>
+  User's email address
+</ParamField>
+
+<ParamField body="Clave" type="string" required>
+  User's password
+</ParamField>
+
+### Response
+
+<ResponseField name="token" type="string">
+  JWT authentication token generated for the user session
+</ResponseField>
+
+<ResponseField name="user" type="object">
+  User information object
+  
+  <ResponseField name="IdUsuario" type="string">
+    User's unique identifier (formatted as Costa Rican cedula: 0X-XXXX-XXXX)
+  </ResponseField>
+  
+  <ResponseField name="Nombre" type="string">
+    User's first name
+  </ResponseField>
+  
+  <ResponseField name="rol_" type="string">
+    User's role name (extracted from UsuarioRoles collection)
+  </ResponseField>
+</ResponseField>
+
+### Cookie Settings
+
+The JWT token is automatically stored in a cookie named `JwtToken` with the following security settings:
+
+- **HttpOnly**: `true` - Prevents JavaScript access to the token
+- **Secure**: `true` - Requires HTTPS in production
+- **SameSite**: `Strict` - Prevents CSRF attacks
+- **Expires**: 1 hour from login time
+
+### Error Responses
+
+<ResponseField name="400 Bad Request" type="object">
+  Returned when the ModelState is invalid (missing or malformed Correo/Clave)
+  
+  Contains validation error details from ModelState
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X POST https://api.example.com/api/Acceso/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "Correo": "usuario@example.com",
+    "Clave": "password123"
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "IdUsuario": "01-2345-6789",
+    "Nombre": "Juan",
+    "rol_": "Administrador"
+  }
+}
+```
+
+### Implementation Details
+
+The login endpoint follows this flow:
+
+1. Validates the incoming request model (AccesoController.cs:29-34)
+2. Calls the `Ilogin.Login()` repository method with email and password (AccesoController.cs:40)
+3. If user is found, generates a JWT token using `IjwToken.GenerarToken()` (AccesoController.cs:52)
+4. Sets the token in an HTTP-only cookie for security (AccesoController.cs:54)
+5. Extracts the user's role from the `UsuarioRoles` collection (AccesoController.cs:59-63)
+6. Returns token and user information in response body (AccesoController.cs:64-73)
+
+```csharp
+// From AccesoController.cs
+[AllowAnonymous]
+[HttpPost("auth/login")]
+public async Task<ActionResult> Login([FromBody] Login userlogin)
+{
+    if (!ModelState.IsValid) {
+        return BadRequest(ModelState);
+    }
+    
+    var token = "";
+    string correo = userlogin.Correo;
+    string clave = userlogin.Clave;
+
+    Usuario usuario = await _ilogin.Login(correo, clave);
+    
+    if (usuario != null)
+    {
+        var cookieOptions = new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Expires = DateTime.UtcNow.AddHours(1)
+        };
+        token = await _jwtoken.GenerarToken(usuario);
+        Response.Cookies.Append("JwtToken", token, cookieOptions);
+    }
+    
+    string rol_ = "";
+    foreach (var rol in usuario.UsuarioRoles)
+    {
+        rol_ = rol.Rol.RolNombre;
+    }
+    
+    return Ok(new
+    {
+        token,
+        user = new
+        {
+            usuario.IdUsuario,
+            usuario.Nombre,
+            rol_
+        }
+    });
+}
+```
+
+### Repository Implementation
+
+The login repository (LoginRepositorio.cs:19-40) performs the following:
+
+1. Validates that email and password are not empty
+2. Searches for user by email using `BuscarUsuario()` method
+3. Uses Entity Framework to include related `UsuarioRoles` and `Rol` data
+4. Returns the complete user object with navigation properties loaded
+
+```csharp
+// From LoginRepositorio.cs
+public async Task<Usuario> Login(string correo, string contrasenia)
+{
+    if (!string.IsNullOrEmpty(correo) || !string.IsNullOrEmpty(contrasenia))
+    {
+        Usuario user = await BuscarUsuario(correo);
+        if (user != null) {
+            return user;
+        }
+    }
+    return null;
+}
+
+public async Task<Usuario> BuscarUsuario(string correo) 
+{
+    Usuario user = _context.Tb_Usuarios
+        .Include(e => e.UsuarioRoles)
+        .ThenInclude(ur => ur.Rol)
+        .FirstOrDefault(c => c.Correo == correo);
+    
+    if (user != null) return user;
+    return null;
+}
+```
+
+<Note>
+  The current implementation does not verify the password (Clave) parameter. Password validation should be added for production use.
+</Note>

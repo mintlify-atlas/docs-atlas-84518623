@@ -1,0 +1,532 @@
+---
+title: 'Configuration Options'
+description: 'Comprehensive guide to configuring the Bolsa de Empleo MisMinistros application'
+icon: 'gear'
+---
+
+## Overview
+
+This guide provides detailed information about all configuration options for both the API (`Appi_MisMinistros`) and Web (`WebMisMinistros`) applications.
+
+## Configuration Architecture
+
+The application uses ASP.NET Core's configuration system with support for:
+
+- **appsettings.json**: Base configuration file
+- **appsettings.Development.json**: Development environment overrides
+- **appsettings.Production.json**: Production environment overrides (create as needed)
+- **Environment Variables**: Override any configuration value
+- **User Secrets**: For local development sensitive data
+
+The configuration loading order in `Appi_MisMinistros/Program.cs:25-27`:
+
+```csharp
+builder.Configuration.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
+                      .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
+                      .AddEnvironmentVariables();
+```
+
+## API Configuration (Appi_MisMinistros)
+
+### Complete appsettings.json
+
+<Accordion title="View Full API Configuration">
+
+```json appsettings.json
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*",
+  "ConnectionStrings": {
+    "ConexionPorDefecto": "Data Source=DESKTOP-62OE60O\\SQLEXPRESS;Initial Catalog=DbEmpleoCR;Integrated Security=True;TrustServerCertificate=true"
+  },
+  "Jwt": {
+    "Issuer": "https://localhost:7178",
+    "Audience": "https://localhost:7109",
+    "SecretKey": "eKd83jFhLzqP9s3yBnW6XpG7VzRjL2XmH5tW4CvF7Ds9JcX2NrQ8TyH6MzKb9VhP"
+  }
+}
+```
+
+</Accordion>
+
+### Connection Strings
+
+The API uses Entity Framework Core with SQL Server. Configure the connection string in the `ConnectionStrings` section.
+
+<Accordion title="Connection String Configuration">
+
+**Windows Authentication (Recommended for Development):**
+
+```json
+"ConnectionStrings": {
+  "ConexionPorDefecto": "Data Source=.\\SQLEXPRESS;Initial Catalog=DbEmpleoCR;Integrated Security=True;TrustServerCertificate=true"
+}
+```
+
+**SQL Server Authentication:**
+
+```json
+"ConnectionStrings": {
+  "ConexionPorDefecto": "Data Source=your-server.database.windows.net;Initial Catalog=DbEmpleoCR;User Id=your_username;Password=your_password;TrustServerCertificate=true"
+}
+```
+
+**Azure SQL Database:**
+
+```json
+"ConnectionStrings": {
+  "ConexionPorDefecto": "Server=tcp:your-server.database.windows.net,1433;Initial Catalog=DbEmpleoCR;Persist Security Info=False;User ID=your_username;Password=your_password;MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;"
+}
+```
+
+**Connection String Parameters:**
+
+- `Data Source`: SQL Server instance name or IP address
+- `Initial Catalog`: Database name (DbEmpleoCR)
+- `Integrated Security`: Use Windows authentication (True/False)
+- `User Id` & `Password`: SQL Server authentication credentials
+- `TrustServerCertificate`: Trust self-signed certificates (development only)
+- `Encrypt`: Enable connection encryption
+- `Connection Timeout`: Connection timeout in seconds
+
+</Accordion>
+
+<Warning>
+**Production Security:**
+
+- Remove `TrustServerCertificate=true` in production with valid SSL certificates
+- Store connection strings in environment variables or Azure Key Vault
+- Use Managed Identity for Azure SQL connections when possible
+- Never commit connection strings with credentials to version control
+</Warning>
+
+### JWT Configuration
+
+JWT (JSON Web Token) authentication is configured in the `Jwt` section and implemented in `Program.cs:30-50`.
+
+<Accordion title="JWT Configuration Details">
+
+```json
+"Jwt": {
+  "Issuer": "https://localhost:7178",
+  "Audience": "https://localhost:7109",
+  "SecretKey": "eKd83jFhLzqP9s3yBnW6XpG7VzRjL2XmH5tW4CvF7Ds9JcX2NrQ8TyH6MzKb9VhP"
+}
+```
+
+**Configuration Parameters:**
+
+- **Issuer**: The authority that issues the JWT tokens (API URL)
+  - Development: `https://localhost:7178` (API base URL)
+  - Production: Your API domain (e.g., `https://api.yourdomain.com`)
+
+- **Audience**: The intended recipient of the token (Web app URL)
+  - Development: `https://localhost:7109` (Web app URL)
+  - Production: Your web application domain (e.g., `https://www.yourdomain.com`)
+
+- **SecretKey**: Symmetric key for signing and validating tokens
+  - Minimum 64 characters recommended
+  - Must be kept secret and never exposed
+  - Should be unique per environment
+
+**Token Validation Implementation:**
+
+The API validates tokens using these parameters (`Program.cs:40-49`):
+
+```csharp
+options.TokenValidationParameters = new TokenValidationParameters
+{
+    ValidateIssuer = true,
+    ValidateAudience = true,
+    ValidateLifetime = true,
+    ValidateIssuerSigningKey = true,
+    ValidIssuer = builder.Configuration["Jwt:Issuer"],
+    ValidAudience = builder.Configuration["Jwt:Audience"],
+    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"]))
+};
+```
+
+</Accordion>
+
+<Warning>
+**JWT Security Best Practices:**
+
+- Generate a cryptographically strong secret key (minimum 256 bits)
+- Rotate secret keys periodically
+- Use environment-specific keys (different for dev/staging/production)
+- Store SecretKey in:
+  - **Development**: User Secrets (`dotnet user-secrets set "Jwt:SecretKey" "your-key"`)
+  - **Production**: Environment variables or Azure Key Vault
+- Set appropriate token expiration times
+- Implement token refresh mechanisms
+- Use HTTPS exclusively in production
+</Warning>
+
+### Logging Configuration
+
+<Accordion title="Logging Settings">
+
+```json
+"Logging": {
+  "LogLevel": {
+    "Default": "Information",
+    "Microsoft.AspNetCore": "Warning"
+  }
+}
+```
+
+**Log Levels** (from most to least verbose):
+
+- `Trace`: Very detailed logs (0)
+- `Debug`: Debugging information (1)
+- `Information`: General information (2)
+- `Warning`: Warning messages (3)
+- `Error`: Error messages (4)
+- `Critical`: Critical failures (5)
+- `None`: Disable logging (6)
+
+**Production Logging Configuration:**
+
+```json
+"Logging": {
+  "LogLevel": {
+    "Default": "Warning",
+    "Microsoft.AspNetCore": "Warning",
+    "Microsoft.EntityFrameworkCore": "Error"
+  },
+  "Console": {
+    "IncludeScopes": true,
+    "TimestampFormat": "yyyy-MM-dd HH:mm:ss "
+  }
+}
+```
+
+</Accordion>
+
+### Allowed Hosts
+
+```json
+"AllowedHosts": "*"
+```
+
+<Warning>
+In production, restrict allowed hosts to your specific domains:
+
+```json
+"AllowedHosts": "yourdomain.com;www.yourdomain.com;api.yourdomain.com"
+```
+</Warning>
+
+## Web Configuration (WebMisMinistros)
+
+### Complete appsettings.json
+
+<Accordion title="View Full Web Configuration">
+
+```json appsettings.json
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*"
+}
+```
+
+The Web application has minimal configuration in appsettings.json as most settings are configured in code.
+
+</Accordion>
+
+### Session Configuration
+
+Session management is configured in `WebMisMinistros/Program.cs:14-20`:
+
+<Accordion title="Session Configuration Details">
+
+```csharp
+builder.Services.AddSession(options =>
+{
+    options.IdleTimeout = TimeSpan.FromMinutes(30); // Session timeout
+    options.Cookie.HttpOnly = true; // Prevent client-side script access
+    options.Cookie.IsEssential = true; // Required for GDPR compliance
+});
+```
+
+**Configuration Options:**
+
+- **IdleTimeout**: Time before inactive session expires (default: 30 minutes)
+  - Adjust based on security requirements and user experience
+  - Range: 5-120 minutes typical
+
+- **Cookie.HttpOnly**: Prevents JavaScript access to session cookies
+  - Always set to `true` for security
+  - Protects against XSS attacks
+
+- **Cookie.IsEssential**: Marks cookie as essential
+  - Required for GDPR compliance
+  - Allows cookie without explicit consent
+
+**Additional Session Options:**
+
+```csharp
+options.Cookie.SecurePolicy = CookieSecurePolicy.Always; // HTTPS only
+options.Cookie.SameSite = SameSiteMode.Strict; // CSRF protection
+options.Cookie.Name = ".MisMinistros.Session"; // Custom cookie name
+```
+
+</Accordion>
+
+### Routing Configuration
+
+Default route configured in `Program.cs:40-42`:
+
+```csharp
+app.MapControllerRoute(
+    name: "default",
+    pattern: "{controller=Acceso}/{action=Login}/");
+```
+
+- Default controller: `Acceso`
+- Default action: `Login`
+- Landing page: `/Acceso/Login`
+
+## Environment-Specific Settings
+
+### Development Environment
+
+<Accordion title="Development Configuration">
+
+**API - appsettings.Development.json:**
+
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  }
+}
+```
+
+**Web - appsettings.Development.json:**
+
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  }
+}
+```
+
+**Development Features:**
+
+- Swagger UI enabled for API testing (`Program.cs:54-59`)
+- Detailed error pages
+- HTTPS redirection with development certificates
+- Verbose logging
+
+</Accordion>
+
+### Production Environment
+
+<Accordion title="Production Configuration">
+
+Create `appsettings.Production.json` for production-specific settings:
+
+**API - appsettings.Production.json:**
+
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Warning",
+      "Microsoft.AspNetCore": "Warning",
+      "Microsoft.EntityFrameworkCore": "Error"
+    }
+  },
+  "AllowedHosts": "yourdomain.com;api.yourdomain.com",
+  "ConnectionStrings": {
+    "ConexionPorDefecto": "__USE_ENVIRONMENT_VARIABLE__"
+  },
+  "Jwt": {
+    "Issuer": "https://api.yourdomain.com",
+    "Audience": "https://www.yourdomain.com",
+    "SecretKey": "__USE_ENVIRONMENT_VARIABLE__"
+  }
+}
+```
+
+**Web - appsettings.Production.json:**
+
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Warning",
+      "Microsoft.AspNetCore": "Error"
+    }
+  },
+  "AllowedHosts": "yourdomain.com;www.yourdomain.com"
+}
+```
+
+**Production Settings in Web Program.cs:**
+
+The Web app includes production-specific middleware (`Program.cs:26-31`):
+
+```csharp
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Home/Error");
+    app.UseHsts(); // HTTP Strict Transport Security
+}
+```
+
+</Accordion>
+
+## Environment Variables
+
+Override configuration values using environment variables with the following syntax:
+
+### Setting Environment Variables
+
+<CodeGroup>
+
+```powershell Windows (PowerShell)
+# Connection string
+$env:ConnectionStrings__ConexionPorDefecto="Server=prod-server;Database=DbEmpleoCR;..."
+
+# JWT settings
+$env:Jwt__Issuer="https://api.yourdomain.com"
+$env:Jwt__Audience="https://www.yourdomain.com"
+$env:Jwt__SecretKey="your-production-secret-key"
+
+# Environment
+$env:ASPNETCORE_ENVIRONMENT="Production"
+
+# Logging
+$env:Logging__LogLevel__Default="Warning"
+```
+
+```bash Linux/macOS
+# Connection string
+export ConnectionStrings__ConexionPorDefecto="Server=prod-server;Database=DbEmpleoCR;..."
+
+# JWT settings
+export Jwt__Issuer="https://api.yourdomain.com"
+export Jwt__Audience="https://www.yourdomain.com"
+export Jwt__SecretKey="your-production-secret-key"
+
+# Environment
+export ASPNETCORE_ENVIRONMENT=Production
+
+# Logging
+export Logging__LogLevel__Default="Warning"
+```
+
+```bash Docker
+# Using docker run
+docker run -e ConnectionStrings__ConexionPorDefecto="..." \
+           -e Jwt__SecretKey="..." \
+           -e ASPNETCORE_ENVIRONMENT=Production \
+           your-image
+
+# Using docker-compose.yml
+environment:
+  - ConnectionStrings__ConexionPorDefecto=...
+  - Jwt__SecretKey=...
+  - ASPNETCORE_ENVIRONMENT=Production
+```
+
+</CodeGroup>
+
+<Note>
+Use double underscores (`__`) to represent nested configuration sections in environment variables.
+</Note>
+
+## Configuration Validation
+
+### Verify Configuration
+
+Add configuration validation in `Program.cs`:
+
+```csharp
+// Validate required configuration
+var jwtKey = builder.Configuration["Jwt:SecretKey"];
+if (string.IsNullOrEmpty(jwtKey) || jwtKey.Length < 32)
+{
+    throw new InvalidOperationException("JWT SecretKey must be at least 32 characters");
+}
+
+var connectionString = builder.Configuration.GetConnectionString("ConexionPorDefecto");
+if (string.IsNullOrEmpty(connectionString))
+{
+    throw new InvalidOperationException("Database connection string is required");
+}
+```
+
+### Testing Configuration
+
+Test configuration loading:
+
+```csharp
+// Add to a test controller
+[ApiController]
+[Route("api/[controller]")]
+public class ConfigTestController : ControllerBase
+{
+    private readonly IConfiguration _configuration;
+
+    public ConfigTestController(IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
+    [HttpGet("test")]
+    public IActionResult TestConfig()
+    {
+        return Ok(new
+        {
+            Environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
+            HasConnectionString = !string.IsNullOrEmpty(_configuration.GetConnectionString("ConexionPorDefecto")),
+            JwtIssuer = _configuration["Jwt:Issuer"]
+        });
+    }
+}
+```
+
+## Security Checklist
+
+Before deploying to production:
+
+- [ ] Remove or secure Swagger UI (currently enabled in all environments)
+- [ ] Generate new JWT SecretKey for production (minimum 64 characters)
+- [ ] Update JWT Issuer and Audience to production URLs
+- [ ] Store sensitive configuration in environment variables or Key Vault
+- [ ] Use proper SSL certificates (remove `TrustServerCertificate=true`)
+- [ ] Restrict `AllowedHosts` to specific domains
+- [ ] Configure CORS policies appropriately
+- [ ] Enable HSTS in production
+- [ ] Set secure cookie policies (Secure, HttpOnly, SameSite)
+- [ ] Configure appropriate session timeout
+- [ ] Implement rate limiting
+- [ ] Set up application monitoring and logging
+- [ ] Use connection string encryption
+- [ ] Disable detailed error messages in production
+
+## Next Steps
+
+- Learn about [Docker Deployment](/deployment/docker) for containerized configuration
+- Review [Initial Setup](/deployment/setup) for first-time deployment
+- Explore [API Reference](/api-reference/authentication) for integration details

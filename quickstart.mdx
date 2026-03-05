@@ -1,80 +1,354 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get the Bolsa de Empleo MisMinistros application up and running in minutes"
 ---
 
-## Get started in three steps
+## Prerequisites
 
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+Before you begin, ensure you have the following installed on your system:
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  **Required Software**
+  - .NET 8.0 SDK or later
+  - SQL Server (SQL Server Express or higher)
+  - Git (for cloning the repository)
+  - A code editor (Visual Studio 2022, VS Code, or Rider recommended)
 </Note>
+
+<Warning>
+  The application uses SQL Server with Integrated Security by default. Ensure your SQL Server instance is running and accessible.
+</Warning>
+
+## Getting Started
+
+<Steps>
+  <Step title="Clone the Repository">
+    Clone the repository to your local machine:
+
+    ```bash
+    git clone <repository-url>
+    cd Bolsa_Empleo_MisMinistrosCR
+    ```
+
+    The solution contains two main projects:
+    - **Appi_MisMinistros** - The RESTful API backend
+    - **WebMisMinistros** - The ASP.NET Core MVC web frontend
+  </Step>
+
+  <Step title="Configure Database Connection">
+    Navigate to the API project and update the connection string in `appsettings.json`:
+
+    ```bash
+    cd Appi_MisMinistros
+    ```
+
+    Edit `appsettings.json` and update the `ConexionPorDefecto` connection string:
+
+    ```json appsettings.json
+    {
+      "ConnectionStrings": {
+        "ConexionPorDefecto": "Data Source=YOUR_SERVER_NAME\\SQLEXPRESS;Initial Catalog=DbEmpleoCR;Integrated Security=True;TrustServerCertificate=true"
+      }
+    }
+    ```
+
+    <Note>
+      Replace `YOUR_SERVER_NAME` with your SQL Server instance name. Common examples:
+      - `localhost\\SQLEXPRESS`
+      - `(localdb)\\MSSQLLocalDB`
+      - Your computer name followed by `\\SQLEXPRESS`
+    </Note>
+
+    The connection string uses:
+    - **Integrated Security** - Uses your Windows credentials
+    - **TrustServerCertificate=true** - Required for local development with self-signed certificates
+    - **Initial Catalog** - The database name is `DbEmpleoCR`
+  </Step>
+
+  <Step title="Run Database Migrations">
+    The application uses Entity Framework Core for database management. Apply the migrations to create the database schema:
+
+    <CodeGroup>
+      ```bash Using .NET CLI
+      dotnet ef database update
+      ```
+
+      ```bash Using Package Manager Console (Visual Studio)
+      Update-Database
+      ```
+    </CodeGroup>
+
+    This will create the following tables in the `DbEmpleoCR` database:
+    - `Tb_Usuarios` - User accounts (IdUsuario, Nombre, PrimerApellido, SegundoApellido, Correo, Clave)
+    - `Tb_Roles` - User roles (IdRol, RolNombre)
+    - `Tb_UsuarioRol` - User-role relationships (composite key: UsuarioId, RolId)
+
+    <Tip>
+      If you need to create a new migration in the future, use:
+      ```bash
+      dotnet ef migrations add MigrationName
+      ```
+    </Tip>
+  </Step>
+
+  <Step title="Configure JWT Settings">
+    The API uses JWT authentication. The default configuration is already set in `appsettings.json`:
+
+    ```json appsettings.json
+    {
+      "Jwt": {
+        "Issuer": "https://localhost:7178",
+        "Audience": "https://localhost:7109",
+        "SecretKey": "eKd83jFhLzqP9s3yBnW6XpG7VzRjL2XmH5tW4CvF7Ds9JcX2NrQ8TyH6MzKb9VhP"
+      }
+    }
+    ```
+
+    <Warning>
+      **Important for Production**: Change the `SecretKey` to a secure, randomly generated value before deploying to production. Never commit production secrets to source control.
+    </Warning>
+
+    The JWT configuration defines:
+    - **Issuer** - The API URL (default: `https://localhost:7178`)
+    - **Audience** - The Web application URL (default: `https://localhost:7109`)
+    - **SecretKey** - The secret key used to sign JWT tokens
+  </Step>
+
+  <Step title="Start the API">
+    From the `Appi_MisMinistros` directory, start the API:
+
+    <CodeGroup>
+      ```bash Using .NET CLI
+      dotnet run
+      ```
+
+      ```bash Using Visual Studio
+      # Press F5 or click "Start Debugging"
+      # Or press Ctrl+F5 for "Start Without Debugging"
+      ```
+    </CodeGroup>
+
+    The API will start on:
+    - **HTTPS**: `https://localhost:7178`
+    - **HTTP**: `http://localhost:5178` (if configured)
+
+    You can access the Swagger API documentation at:
+    ```
+    https://localhost:7178/swagger
+    ```
+
+    <Note>
+      The API includes controllers for:
+      - **AccesoController** - Authentication and login
+      - **UsuariosController** - User management
+    </Note>
+  </Step>
+
+  <Step title="Start the Web Application">
+    Open a new terminal, navigate to the web project, and start it:
+
+    ```bash
+    cd ../WebMisMinistros
+    dotnet run
+    ```
+
+    The web application will start on:
+    - **HTTPS**: `https://localhost:7109`
+    - **HTTP**: `http://localhost:5109` (if configured)
+
+    <Tip>
+      **Running Both Projects Simultaneously**
+      
+      In Visual Studio, you can configure multiple startup projects:
+      1. Right-click the solution → **Properties**
+      2. Select **Multiple startup projects**
+      3. Set both `Appi_MisMinistros` and `WebMisMinistros` to **Start**
+    </Tip>
+  </Step>
+
+  <Step title="Access the Application">
+    Open your web browser and navigate to:
+
+    ```
+    https://localhost:7109
+    ```
+
+    You should see the login page. The default route is configured to redirect to the login page:
+
+    ```csharp Program.cs
+    app.MapControllerRoute(
+        name: "default",
+        pattern: "{controller=Acceso}/{action=Login}/");
+    ```
+  </Step>
+
+  <Step title="Create Your First User Account">
+    Since the database is empty, you'll need to create the first user account. You can do this in two ways:
+
+    **Option 1: Using the API (Swagger)**
+    
+    1. Navigate to `https://localhost:7178/swagger`
+    2. Find the user registration endpoint
+    3. Create a new user with the required fields:
+       - `IdUsuario` (string) - User ID/username
+       - `Nombre` (string) - First name
+       - `PrimerApellido` (string) - First last name
+       - `SegundoApellido` (string) - Second last name
+       - `Correo` (string) - Email address
+       - `Clave` (string) - Password
+
+    **Option 2: Using SQL Server Management Studio**
+
+    Connect to your database and insert a user directly:
+    ```sql
+    USE DbEmpleoCR;
+    
+    -- Insert a test user (password should be hashed in production)
+    INSERT INTO Tb_Usuarios (IdUsuario, Nombre, PrimerApellido, SegundoApellido, Correo, Clave)
+    VALUES ('admin', 'Admin', 'User', 'Test', 'admin@example.com', 'password123');
+    
+    -- Create a role
+    INSERT INTO Tb_Roles (RolNombre)
+    VALUES ('Administrator');
+    
+    -- Assign the role to the user
+    INSERT INTO Tb_UsuarioRol (UsuarioId, RolId)
+    VALUES ('admin', 1);
+    ```
+
+    <Warning>
+      This example uses a plain-text password for demonstration. In production, passwords should be properly hashed using a secure hashing algorithm.
+    </Warning>
+  </Step>
+
+  <Step title="Login to the Application">
+    Return to the web application at `https://localhost:7109` and login with your credentials.
+
+    The login flow:
+    1. User submits credentials via the login form
+    2. Web app calls the API's login endpoint
+    3. API validates credentials and returns a JWT token
+    4. Web app stores the token in the session (30-minute timeout)
+    5. User is redirected to the Home page
+
+    ```csharp AccesoController.cs:50
+    var jwtk = await _ilogin.Login(user);
+    if(jwtk != null)
+        HttpContext.Session.SetString("jwtk", jwtk.token);
+    ```
+  </Step>
+</Steps>
+
+## Verify Your Setup
+
+After completing the setup, verify everything is working correctly:
+
+<CardGroup cols={2}>
+  <Card title="API Health Check" icon="server">
+    Visit `https://localhost:7178/swagger` to confirm the API is running and explore available endpoints.
+  </Card>
+
+  <Card title="Web Application" icon="browser">
+    Visit `https://localhost:7109` to confirm the web interface is accessible and you can login.
+  </Card>
+
+  <Card title="Database Connection" icon="database">
+    Check that the `DbEmpleoCR` database exists in SQL Server with the three tables created.
+  </Card>
+
+  <Card title="Authentication Flow" icon="lock">
+    Test the complete authentication flow by logging in and receiving a JWT token.
+  </Card>
+</CardGroup>
+
+## Project Structure
+
+Understanding the solution structure:
+
+```
+Bolsa_Empleo_MisMinistrosCR/
+├── Appi_MisMinistros/          # API Backend (.NET 8.0)
+│   ├── Controllers/             # API endpoints
+│   ├── Data/                    # DbContext and database configuration
+│   ├── Models/                  # Entity models
+│   ├── Migrations/              # EF Core migrations
+│   ├── Repositorio/             # Repository pattern implementations
+│   ├── appsettings.json         # Configuration (connection strings, JWT)
+│   └── Program.cs               # API startup and middleware
+│
+└── WebMisMinistros/            # Web Frontend (.NET 8.0 MVC)
+    ├── Controllers/             # MVC controllers
+    ├── Models/                  # View models
+    ├── Views/                   # Razor views
+    ├── Repositorios/            # Service layer (calls API)
+    ├── wwwroot/                 # Static files (CSS, JS, images)
+    ├── appsettings.json         # Web app configuration
+    └── Program.cs               # Web app startup
+```
+
+## Common Issues
+
+<AccordionGroup>
+  <Accordion title="Database connection failed">
+    **Error**: "A network-related or instance-specific error occurred"
+
+    **Solutions**:
+    - Verify SQL Server is running
+    - Check your connection string server name matches your SQL Server instance
+    - Ensure `TrustServerCertificate=true` is in the connection string
+    - Try using `(localdb)\\MSSQLLocalDB` if you have SQL LocalDB installed
+  </Accordion>
+
+  <Accordion title="Migration command not found">
+    **Error**: "'dotnet ef' is not recognized"
+
+    **Solution**: Install the EF Core CLI tools:
+    ```bash
+    dotnet tool install --global dotnet-ef
+    ```
+  </Accordion>
+
+  <Accordion title="Port already in use">
+    **Error**: "Failed to bind to address https://localhost:7178"
+
+    **Solution**: Change the port in `Properties/launchSettings.json` or stop the application using that port.
+  </Accordion>
+
+  <Accordion title="JWT token validation fails">
+    **Error**: Authentication fails between web app and API
+
+    **Solution**: Ensure the `Jwt:Issuer` and `Jwt:Audience` values in `appsettings.json` match the actual URLs where the applications are running.
+  </Accordion>
+
+  <Accordion title="Session data not persisting">
+    **Error**: Users are logged out immediately
+
+    **Solution**: Verify session middleware is properly configured in `Program.cs`:
+    ```csharp
+    app.UseSession();   // Must be before UseAuthorization()
+    app.UseAuthorization();
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+Now that you have the application running, explore these topics:
+
+<CardGroup cols={2}>
+  <Card title="Architecture Overview" icon="sitemap" href="/introduction">
+    Learn about the system architecture and technology stack.
+  </Card>
+
+  <Card title="API Reference" icon="code" href="/api/auth/login">
+    Explore the complete API documentation and endpoints.
+  </Card>
+
+  <Card title="Authentication" icon="shield" href="/features/authentication">
+    Learn about JWT authentication and security.
+  </Card>
+
+  <Card title="Deployment" icon="rocket" href="/deployment/docker">
+    Deploy the application to production environments.
+  </Card>
+</CardGroup>

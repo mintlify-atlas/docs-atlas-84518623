@@ -1,0 +1,259 @@
+---
+title: 'Users API'
+description: 'Manage user accounts and profiles'
+---
+
+## Users Endpoints Overview
+
+The Users API provides endpoints for managing user accounts. The controller is located at `UsuariosController.cs` and exposes standard CRUD operations.
+
+<Warning>
+  The Users API endpoints are currently stub implementations returning placeholder data. Full implementation with database integration is required for production use.
+</Warning>
+
+---
+
+## GET /api/Usuarios/GetAll
+
+Retrieves a list of all users in the system.
+
+### Response
+
+<ResponseField name="array" type="string[]">
+  Array of user data (currently returns placeholder strings)
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/api/Usuarios/GetAll
+```
+
+### Example Response
+
+```json
+["value1", "value2"]
+```
+
+### Implementation
+
+```csharp
+// From UsuariosController.cs:12-16
+[HttpGet("GetAll")]
+public IEnumerable<string> ObtenerUsuarios()
+{
+    return new string[] { "value1", "value2" };
+}
+```
+
+---
+
+## GET /api/Usuarios/{id}
+
+Retrieves a specific user by their ID.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The unique identifier of the user
+</ParamField>
+
+### Response
+
+<ResponseField name="result" type="string">
+  User data (currently returns placeholder string "value")
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/api/Usuarios/123
+```
+
+### Example Response
+
+```json
+"value"
+```
+
+### Implementation
+
+```csharp
+// From UsuariosController.cs:18-23
+[HttpGet("{id}")]
+public string Get(int id)
+{
+    return "value";
+}
+```
+
+---
+
+## POST /api/Usuarios
+
+Creates a new user account.
+
+### Request Body
+
+<ParamField body="value" type="string" required>
+  User data (placeholder parameter - full Usuario model should be implemented)
+</ParamField>
+
+### Expected Usuario Model
+
+Based on the `Usuario.cs` model, the following fields should be implemented:
+
+- **IdUsuario** (string, required): User ID in Costa Rican cedula format (0X-XXXX-XXXX)
+- **Nombre** (string, required): User's first name
+- **PrimerApellido** (string, required): User's first surname
+- **SegundoApellido** (string, required): User's second surname
+- **Correo** (string): User's email address
+- **Clave** (string): User's password
+
+### Example Request
+
+```bash
+curl -X POST https://api.example.com/api/Usuarios \
+  -H "Content-Type: application/json" \
+  -d '{"value": "user_data"}'
+```
+
+### Implementation
+
+```csharp
+// From UsuariosController.cs:25-29
+[HttpPost]
+public void Post([FromBody] string value)
+{
+}
+```
+
+<Warning>
+  This endpoint currently has no implementation. It should accept a Usuario object and persist it to the database.
+</Warning>
+
+---
+
+## PUT /api/Usuarios/{id}
+
+Updates an existing user's information.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The unique identifier of the user to update
+</ParamField>
+
+### Request Body
+
+<ParamField body="value" type="string" required>
+  Updated user data (placeholder parameter - full Usuario model should be implemented)
+</ParamField>
+
+### Example Request
+
+```bash
+curl -X PUT https://api.example.com/api/Usuarios/123 \
+  -H "Content-Type: application/json" \
+  -d '{"value": "updated_user_data"}'
+```
+
+### Implementation
+
+```csharp
+// From UsuariosController.cs:31-35
+[HttpPut("{id}")]
+public void Put(int id, [FromBody] string value)
+{
+}
+```
+
+<Warning>
+  This endpoint currently has no implementation. It should accept a Usuario object and update the corresponding database record.
+</Warning>
+
+---
+
+## DELETE /api/Usuarios/{id}
+
+Deletes a user account.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The unique identifier of the user to delete
+</ParamField>
+
+### Example Request
+
+```bash
+curl -X DELETE https://api.example.com/api/Usuarios/123
+```
+
+### Implementation
+
+```csharp
+// From UsuariosController.cs:37-41
+[HttpDelete("{id}")]
+public void Delete(int id)
+{
+}
+```
+
+<Warning>
+  This endpoint currently has no implementation. It should delete the user record from the database.
+</Warning>
+
+---
+
+## Usuario Model Reference
+
+The complete Usuario model structure from `Usuario.cs`:
+
+```csharp
+public class Usuario
+{
+    [Key]
+    [Required(ErrorMessage ="Numero de cedula requerido")]
+    [RegularExpression("^(0\\d{1}-\\d{4}-\\d{4})$")]
+    public string IdUsuario { get; set; }
+    
+    [Required(ErrorMessage = "Nombre Requerido")]
+    public string Nombre { get; set; }
+    
+    [Required(ErrorMessage = "Primer apellido requerido")]
+    public string PrimerApellido { get; set; }
+    
+    [Required(ErrorMessage = "segundo apellido requerido")]
+    public string SegundoApellido { get; set; }
+    
+    public string Correo { get; set; }
+    public string Clave { get; set; }
+    public ICollection<UsuarioRol> UsuarioRoles { get; set; }
+}
+```
+
+### Validation Rules
+
+- **IdUsuario**: Must match Costa Rican cedula format (e.g., "01-2345-6789")
+- **Nombre**: Required field
+- **PrimerApellido**: Required field
+- **SegundoApellido**: Required field
+- **Correo**: Optional email address
+- **Clave**: Optional password field
+- **UsuarioRoles**: Collection of role assignments for the user
+
+---
+
+## Implementation Recommendations
+
+To make these endpoints production-ready:
+
+1. **Implement Repository Pattern**: Create an `IUsuarioRepository` interface and implementation similar to the login functionality
+2. **Add Authorization**: Use `[Authorize]` attributes to protect endpoints
+3. **Proper Response Types**: Return `ActionResult<Usuario>` or `ActionResult<IEnumerable<Usuario>>` instead of void/string
+4. **Error Handling**: Add try-catch blocks and return appropriate HTTP status codes
+5. **Validation**: Leverage the data annotations in the Usuario model
+6. **Password Hashing**: Hash passwords before storing (never store plain text)
+7. **Pagination**: Add pagination support to the GetAll endpoint
+8. **DTOs**: Consider using Data Transfer Objects to avoid exposing sensitive fields like Clave

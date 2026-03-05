@@ -1,0 +1,736 @@
+---
+title: 'Docker Deployment'
+description: 'Deploy Bolsa de Empleo MisMinistros using Docker containers'
+icon: 'docker'
+---
+
+## Overview
+
+This guide covers deploying the Bolsa de Empleo MisMinistros application using Docker containers. The Web application (`WebMisMinistros`) includes a production-ready Dockerfile using multi-stage builds for optimized image size and security.
+
+## Prerequisites
+
+- Docker Desktop (Windows/macOS) or Docker Engine (Linux)
+- Docker Compose (optional, for multi-container setup)
+- Basic understanding of Docker concepts
+- SQL Server instance (local or containerized)
+
+## Web Application Dockerfile
+
+The Web application includes a multi-stage Dockerfile optimized for production deployment.
+
+### Dockerfile Analysis
+
+<Accordion title="View Complete Dockerfile (WebMisMinistros/Dockerfile)">
+
+```dockerfile
+# Base runtime image
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+USER app
+WORKDIR /app
+EXPOSE 8080
+EXPOSE 8081
+
+# Build stage
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src
+COPY ["WebMisMinistros/WebMisMinistros.csproj", "WebMisMinistros/"]
+RUN dotnet restore "./WebMisMinistros/WebMisMinistros.csproj"
+COPY . .
+WORKDIR "/src/WebMisMinistros"
+RUN dotnet build "./WebMisMinistros.csproj" -c $BUILD_CONFIGURATION -o /app/build
+
+# Publish stage
+FROM build AS publish
+ARG BUILD_CONFIGURATION=Release
+RUN dotnet publish "./WebMisMinistros.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+
+# Final stage
+FROM base AS final
+WORKDIR /app
+COPY --from=publish /app/publish .
+ENTRYPOINT ["dotnet", "WebMisMinistros.dll"]
+```
+
+</Accordion>
+
+### Multi-Stage Build Explanation
+
+The Dockerfile uses a four-stage build process:
+
+<Steps>
+
+<Step title="Stage 1: Base Runtime (base)">
+
+```dockerfile
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+USER app
+WORKDIR /app
+EXPOSE 8080
+EXPOSE 8081
+```
+
+- Uses lightweight ASP.NET Core 8.0 runtime image
+- Runs as non-root `app` user for security
+- Exposes ports 8080 (HTTP) and 8081 (HTTPS)
+- No SDK tools included (smaller image size)
+
+</Step>
+
+<Step title="Stage 2: Build (build)">
+
+```dockerfile
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src
+COPY ["WebMisMinistros/WebMisMinistros.csproj", "WebMisMinistros/"]
+RUN dotnet restore "./WebMisMinistros/WebMisMinistros.csproj"
+COPY . .
+WORKDIR "/src/WebMisMinistros"
+RUN dotnet build "./WebMisMinistros.csproj" -c $BUILD_CONFIGURATION -o /app/build
+```
+
+- Uses full .NET SDK 8.0 image for building
+- Copies and restores dependencies first (Docker layer caching)
+- Copies source code and builds the application
+- Build configuration controlled by `BUILD_CONFIGURATION` argument
+
+</Step>
+
+<Step title="Stage 3: Publish (publish)">
+
+```dockerfile
+FROM build AS publish
+ARG BUILD_CONFIGURATION=Release
+RUN dotnet publish "./WebMisMinistros.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+```
+
+- Creates optimized production build
+- Trims unnecessary files and dependencies
+- `/p:UseAppHost=false` creates portable executable
+
+</Step>
+
+<Step title="Stage 4: Final Runtime (final)">
+
+```dockerfile
+FROM base AS final
+WORKDIR /app
+COPY --from=publish /app/publish .
+ENTRYPOINT ["dotnet", "WebMisMinistros.dll"]
+```
+
+- Copies only the published output from publish stage
+- Results in minimal final image size
+- Sets entry point to run the application
+
+</Step>
+
+</Steps>
+
+<Note>
+The multi-stage build approach reduces the final image size by excluding build tools and intermediate files, improving security and deployment speed.
+</Note>
+
+## Building Docker Images
+
+### Build Web Application Image
+
+<CodeGroup>
+
+```bash Basic Build
+# Navigate to solution root (parent of WebMisMinistros)
+cd /path/to/solution
+
+# Build the Web application image
+docker build -t misministros-web:latest -f WebMisMinistros/Dockerfile .
+```
+
+```bash Custom Build Configuration
+# Build with Debug configuration
+docker build -t misministros-web:debug \
+  --build-arg BUILD_CONFIGURATION=Debug \
+  -f WebMisMinistros/Dockerfile .
+
+# Build with version tag
+docker build -t misministros-web:1.0.0 \
+  -f WebMisMinistros/Dockerfile .
+```
+
+```bash Multi-platform Build
+# Build for multiple architectures
+docker buildx build \
+  --platform linux/amd64,linux/arm64 \
+  -t misministros-web:latest \
+  -f WebMisMinistros/Dockerfile \
+  .
+```
+
+</CodeGroup>
+
+### Build API Application Image
+
+Create a Dockerfile for the API application (similar structure):
+
+<Accordion title="Recommended API Dockerfile (Appi_MisMinistros/Dockerfile)">
+
+```dockerfile
+# Base runtime image
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+USER app
+WORKDIR /app
+EXPOSE 8080
+EXPOSE 8081
+
+# Build stage
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src
+COPY ["Appi_MisMinistros/Appi_MisMinistros.csproj", "Appi_MisMinistros/"]
+RUN dotnet restore "./Appi_MisMinistros/Appi_MisMinistros.csproj"
+COPY . .
+WORKDIR "/src/Appi_MisMinistros"
+RUN dotnet build "./Appi_MisMinistros.csproj" -c $BUILD_CONFIGURATION -o /app/build
+
+# Publish stage
+FROM build AS publish
+ARG BUILD_CONFIGURATION=Release
+RUN dotnet publish "./Appi_MisMinistros.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+
+# Final stage
+FROM base AS final
+WORKDIR /app
+COPY --from=publish /app/publish .
+ENTRYPOINT ["dotnet", "Appi_MisMinistros.dll"]
+```
+
+Build command:
+
+```bash
+docker build -t misministros-api:latest -f Appi_MisMinistros/Dockerfile .
+```
+
+</Accordion>
+
+## Running Containers
+
+### Run Web Application Container
+
+<CodeGroup>
+
+```bash Basic Run
+# Run Web container on port 8080
+docker run -d \
+  --name misministros-web \
+  -p 8080:8080 \
+  misministros-web:latest
+
+# Access at: http://localhost:8080
+```
+
+```bash With Environment Variables
+# Run with production configuration
+docker run -d \
+  --name misministros-web \
+  -p 8080:8080 \
+  -p 8081:8081 \
+  -e ASPNETCORE_ENVIRONMENT=Production \
+  -e ASPNETCORE_URLS="http://+:8080;https://+:8081" \
+  misministros-web:latest
+```
+
+```bash With Volume Mounts
+# Mount configuration from host
+docker run -d \
+  --name misministros-web \
+  -p 8080:8080 \
+  -v $(pwd)/appsettings.Production.json:/app/appsettings.Production.json:ro \
+  -e ASPNETCORE_ENVIRONMENT=Production \
+  misministros-web:latest
+```
+
+</CodeGroup>
+
+### Run API Application Container
+
+<CodeGroup>
+
+```bash Basic Run
+# Run API container
+docker run -d \
+  --name misministros-api \
+  -p 5000:8080 \
+  misministros-api:latest
+
+# Access Swagger UI at: http://localhost:5000/swagger
+```
+
+```bash With Database Connection
+# Run API with SQL Server connection
+docker run -d \
+  --name misministros-api \
+  -p 5000:8080 \
+  -e ASPNETCORE_ENVIRONMENT=Production \
+  -e ConnectionStrings__ConexionPorDefecto="Server=host.docker.internal;Database=DbEmpleoCR;User Id=sa;Password=YourPassword;TrustServerCertificate=true" \
+  -e Jwt__Issuer="http://localhost:5000" \
+  -e Jwt__Audience="http://localhost:8080" \
+  -e Jwt__SecretKey="your-production-secret-key-min-64-characters-long" \
+  misministros-api:latest
+```
+
+</CodeGroup>
+
+<Note>
+**Port Mapping Explained:**
+
+- `-p HOST_PORT:CONTAINER_PORT` maps container port to host
+- Web app exposes 8080 (HTTP) and 8081 (HTTPS)
+- API exposes 8080 (HTTP) and 8081 (HTTPS)
+- Map to different host ports to avoid conflicts
+</Note>
+
+## Docker Compose Setup
+
+For a complete multi-container deployment, use Docker Compose:
+
+<Accordion title="docker-compose.yml - Complete Setup">
+
+```yaml docker-compose.yml
+version: '3.8'
+
+services:
+  # SQL Server Database
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: misministros-db
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=YourStrong!Passw0rd
+      - MSSQL_PID=Express
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    networks:
+      - misministros-network
+    healthcheck:
+      test: [
+        "CMD", 
+        "/opt/mssql-tools/bin/sqlcmd", 
+        "-S", "localhost", 
+        "-U", "sa", 
+        "-P", "YourStrong!Passw0rd", 
+        "-Q", "SELECT 1"
+      ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # API Application
+  api:
+    build:
+      context: .
+      dockerfile: Appi_MisMinistros/Dockerfile
+    container_name: misministros-api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__ConexionPorDefecto=Server=sqlserver;Database=DbEmpleoCR;User Id=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=true
+      - Jwt__Issuer=http://api:8080
+      - Jwt__Audience=http://web:8080
+      - Jwt__SecretKey=eKd83jFhLzqP9s3yBnW6XpG7VzRjL2XmH5tW4CvF7Ds9JcX2NrQ8TyH6MzKb9VhP
+    ports:
+      - "5000:8080"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    networks:
+      - misministros-network
+    restart: unless-stopped
+
+  # Web Application
+  web:
+    build:
+      context: .
+      dockerfile: WebMisMinistros/Dockerfile
+    container_name: misministros-web
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api
+    networks:
+      - misministros-network
+    restart: unless-stopped
+
+volumes:
+  sqlserver_data:
+    driver: local
+
+networks:
+  misministros-network:
+    driver: bridge
+```
+
+</Accordion>
+
+### Using Docker Compose
+
+<CodeGroup>
+
+```bash Start All Services
+# Start all containers
+docker-compose up -d
+
+# View logs
+docker-compose logs -f
+
+# Check status
+docker-compose ps
+```
+
+```bash Build and Start
+# Rebuild images and start
+docker-compose up -d --build
+
+# Rebuild specific service
+docker-compose build api
+docker-compose up -d api
+```
+
+```bash Stop and Clean Up
+# Stop all services
+docker-compose down
+
+# Stop and remove volumes
+docker-compose down -v
+
+# Stop and remove images
+docker-compose down --rmi all
+```
+
+```bash Run Database Migrations
+# Execute migrations in API container
+docker-compose exec api dotnet ef database update
+
+# Or access container shell
+docker-compose exec api bash
+```
+
+</CodeGroup>
+
+## Environment Variables in Containers
+
+Configure the application using environment variables:
+
+### Required Environment Variables
+
+<Accordion title="API Container Environment Variables">
+
+```bash
+# Application Environment
+ASPNETCORE_ENVIRONMENT=Production
+
+# URLs Configuration
+ASPNETCORE_URLS=http://+:8080;https://+:8081
+
+# Database Connection
+ConnectionStrings__ConexionPorDefecto="Server=sqlserver;Database=DbEmpleoCR;User Id=sa;Password=YourPassword;TrustServerCertificate=true"
+
+# JWT Configuration
+Jwt__Issuer="https://api.yourdomain.com"
+Jwt__Audience="https://www.yourdomain.com"
+Jwt__SecretKey="your-secure-secret-key-minimum-64-characters"
+
+# Logging
+Logging__LogLevel__Default=Warning
+Logging__LogLevel__Microsoft.AspNetCore=Warning
+```
+
+</Accordion>
+
+<Accordion title="Web Container Environment Variables">
+
+```bash
+# Application Environment
+ASPNETCORE_ENVIRONMENT=Production
+
+# URLs Configuration
+ASPNETCORE_URLS=http://+:8080;https://+:8081
+
+# Logging
+Logging__LogLevel__Default=Warning
+```
+
+</Accordion>
+
+<Warning>
+**Security Considerations:**
+
+- Never hardcode sensitive values in Dockerfiles or docker-compose.yml
+- Use Docker secrets for production deployments
+- Store sensitive values in environment files (`.env`) excluded from version control
+- Use orchestration platform secrets (Kubernetes Secrets, AWS ECS Secrets)
+</Warning>
+
+## Docker Networking
+
+Understanding container networking for API-Web communication:
+
+<Note>
+**Container Communication:**
+
+- Containers in the same Docker network can communicate using service names
+- Web app can reach API at `http://api:8080` (service name as hostname)
+- Use `host.docker.internal` to access host machine from container
+- External access requires port mapping (`-p` flag)
+
+**Network Configuration:**
+
+```bash
+# Create custom network
+docker network create misministros-network
+
+# Run containers on same network
+docker run --network misministros-network --name api misministros-api:latest
+docker run --network misministros-network --name web misministros-web:latest
+
+# Web can now access API at http://api:8080
+```
+</Note>
+
+## Production Deployment Best Practices
+
+### Image Optimization
+
+<Steps>
+
+<Step title="Use .dockerignore">
+
+Create `.dockerignore` in solution root:
+
+```plaintext .dockerignore
+bin/
+obj/
+.vs/
+.git/
+*.user
+*.suo
+.env
+appsettings.Development.json
+Dockerfile*
+docker-compose*
+README.md
+.gitignore
+```
+
+</Step>
+
+<Step title="Multi-stage Build">
+
+Already implemented in the Dockerfile - ensures minimal final image size.
+
+</Step>
+
+<Step title="Security Scanning">
+
+```bash
+# Scan image for vulnerabilities
+docker scan misministros-web:latest
+
+# Use Trivy for scanning
+trivy image misministros-web:latest
+```
+
+</Step>
+
+</Steps>
+
+### Container Security
+
+- Run as non-root user (already configured: `USER app`)
+- Use read-only file systems where possible
+- Limit container resources (CPU, memory)
+- Keep base images updated
+- Scan images for vulnerabilities
+- Use specific image tags (not `latest` in production)
+
+### Resource Limits
+
+```bash
+# Run with resource constraints
+docker run -d \
+  --name misministros-api \
+  --memory="512m" \
+  --cpus="1.0" \
+  -p 5000:8080 \
+  misministros-api:latest
+```
+
+In docker-compose.yml:
+
+```yaml
+services:
+  api:
+    # ... other config
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+```
+
+## Database Migrations in Docker
+
+Run Entity Framework migrations in containerized environment:
+
+<CodeGroup>
+
+```bash Using Docker Exec
+# Apply migrations to running container
+docker exec misministros-api dotnet ef database update
+
+# Create new migration
+docker exec misministros-api dotnet ef migrations add MigrationName
+```
+
+```bash Using Init Container
+# Add to docker-compose.yml
+services:
+  api-migrations:
+    build:
+      context: .
+      dockerfile: Appi_MisMinistros/Dockerfile
+    command: dotnet ef database update
+    environment:
+      - ConnectionStrings__ConexionPorDefecto=...
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    networks:
+      - misministros-network
+```
+
+```bash Startup Script
+# Create entrypoint.sh
+#!/bin/bash
+set -e
+
+# Run migrations
+dotnet ef database update --no-build
+
+# Start application
+dotnet Appi_MisMinistros.dll
+
+# Update Dockerfile
+COPY entrypoint.sh /app/
+RUN chmod +x /app/entrypoint.sh
+ENTRYPOINT ["/app/entrypoint.sh"]
+```
+
+</CodeGroup>
+
+## Troubleshooting
+
+### Common Issues
+
+<Accordion title="Container Cannot Connect to Database">
+
+**Symptoms**: API throws connection errors
+
+**Solutions**:
+
+1. Check network connectivity:
+   ```bash
+   docker exec misministros-api ping sqlserver
+   ```
+
+2. Verify connection string uses container network names:
+   ```
+   Server=sqlserver (not localhost)
+   ```
+
+3. Use `host.docker.internal` for host SQL Server:
+   ```
+   Server=host.docker.internal;...
+   ```
+
+4. Check SQL Server is accepting connections:
+   ```bash
+   docker exec sqlserver /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P YourPassword -Q "SELECT @@VERSION"
+   ```
+
+</Accordion>
+
+<Accordion title="Port Already in Use">
+
+**Symptoms**: Error binding to port
+
+**Solutions**:
+
+1. Check what's using the port:
+   ```bash
+   # Linux/macOS
+   lsof -i :8080
+   
+   # Windows
+   netstat -ano | findstr :8080
+   ```
+
+2. Use different host port:
+   ```bash
+   docker run -p 8090:8080 misministros-web:latest
+   ```
+
+3. Stop conflicting container:
+   ```bash
+   docker ps
+   docker stop <container_id>
+   ```
+
+</Accordion>
+
+<Accordion title="Image Build Fails">
+
+**Symptoms**: Docker build errors
+
+**Solutions**:
+
+1. Ensure you're in the solution root directory
+2. Check Dockerfile path is correct
+3. Verify .csproj path matches COPY command
+4. Clear Docker build cache:
+   ```bash
+   docker builder prune
+   docker build --no-cache -t misministros-web:latest -f WebMisMinistros/Dockerfile .
+   ```
+
+</Accordion>
+
+### Viewing Logs
+
+```bash
+# View container logs
+docker logs misministros-web
+
+# Follow logs in real-time
+docker logs -f misministros-api
+
+# View last 100 lines
+docker logs --tail 100 misministros-web
+
+# View logs with timestamps
+docker logs -t misministros-api
+```
+
+## Next Steps
+
+- Review [Configuration Options](/deployment/configuration) for environment-specific settings
+- Explore [Initial Setup](/deployment/setup) for database migrations
+- Learn about [API Architecture](/architecture/backend-api) for understanding the API structure

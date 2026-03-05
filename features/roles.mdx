@@ -1,0 +1,455 @@
+---
+title: 'Role-Based Access Control'
+description: 'Role model structure, user-role relationships, and access control implementation'
+---
+
+## Overview
+
+Bolsa de Empleo MisMinistros implements a role-based access control (RBAC) system that allows flexible assignment of roles to users. The system uses a many-to-many relationship between users and roles through the `UsuarioRol` junction table.
+
+## Role Model Structure
+
+The `Rol` class defines role entities in the system:
+
+```csharp
+public class Rol
+{
+    [Key]
+    public int IdRol { get; set; }
+    
+    [Display(Name = "Rol")]
+    [Required]
+    public string RolNombre { get; set; }
+    
+    public ICollection<UsuarioRol> UsuarioRoles { get; set; }
+}
+```
+
+**Source**: `Appi_MisMinistros/Models/Rol.cs:6-15`
+
+### Role Properties
+
+<ParamField path="IdRol" type="int" required>
+  **Primary Key** - Auto-incrementing unique identifier for each role
+  
+  - Generated automatically by the database
+  - Used as foreign key in the `UsuarioRol` table
+</ParamField>
+
+<ParamField path="RolNombre" type="string" required>
+  The name of the role
+  
+  - Required field (cannot be null or empty)
+  - Display name: "Rol"
+  - Examples: "Admin", "User", "Moderator", "Employer", "JobSeeker"
+</ParamField>
+
+<ParamField path="UsuarioRoles" type="ICollection<UsuarioRol>">
+  Navigation property for the many-to-many relationship
+  
+  - Links to all users assigned this role
+  - Enables lazy loading of related users
+</ParamField>
+
+## User-Role Relationship
+
+The `UsuarioRol` class implements the many-to-many relationship between users and roles:
+
+```csharp
+public class UsuarioRol
+{
+    public string UsuarioId { get; set; }
+    public Usuario Usuario { get; set; } // propiedad de navegacion
+
+    public int RolId { get; set; }
+    public Rol Rol { get; set; } // propiedad de navegacion
+}
+```
+
+**Source**: `Appi_MisMinistros/Models/UsuarioRol.cs:3-10`
+
+### Relationship Properties
+
+<ParamField path="UsuarioId" type="string" required>
+  Foreign key to the `Usuario` table
+  
+  - References `Usuario.IdUsuario` (cedula format)
+  - Part of composite primary key
+</ParamField>
+
+<ParamField path="Usuario" type="Usuario">
+  Navigation property to the user entity
+  
+  - Enables access to full user details
+  - Lazy-loaded relationship
+</ParamField>
+
+<ParamField path="RolId" type="int" required>
+  Foreign key to the `Rol` table
+  
+  - References `Rol.IdRol`
+  - Part of composite primary key
+</ParamField>
+
+<ParamField path="Rol" type="Rol">
+  Navigation property to the role entity
+  
+  - Enables access to role details
+  - Used in JWT token generation to include role claims
+</ParamField>
+
+## Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    Usuario ||--o{ UsuarioRol : has
+    Rol ||--o{ UsuarioRol : has
+    
+    Usuario {
+        string IdUsuario PK
+        string Nombre
+        string PrimerApellido
+        string SegundoApellido
+        string Correo
+        string Clave
+    }
+    
+    Rol {
+        int IdRol PK
+        string RolNombre
+    }
+    
+    UsuarioRol {
+        string UsuarioId FK
+        int RolId FK
+    }
+```
+
+This many-to-many relationship allows:
+- One user to have multiple roles
+- One role to be assigned to multiple users
+
+## Role Assignment
+
+Roles are assigned to users through the `UsuarioRol` collection in the `Usuario` model:
+
+```csharp
+public class Usuario
+{
+    // ... other properties ...
+    
+    public ICollection<UsuarioRol> UsuarioRoles { get; set; }
+}
+```
+
+**Source**: `Appi_MisMinistros/Models/Usuario.cs:19`
+
+### Accessing User Roles
+
+Roles can be accessed through navigation properties:
+
+```csharp
+// Get all roles for a user
+foreach (var usuarioRol in usuario.UsuarioRoles)
+{
+    string rolNombre = usuarioRol.Rol.RolNombre;
+    // Process role...
+}
+```
+
+## Role Enforcement in JWT Authentication
+
+Roles are included as claims in JWT tokens during the authentication process:
+
+```csharp
+var userClaims = new List<Claim>
+{
+    new Claim(ClaimTypes.NameIdentifier, user.IdUsuario.ToString()),
+    new Claim(ClaimTypes.Name, user.Nombre),
+    new Claim(ClaimTypes.Email, user.Correo)
+};
+
+foreach (var rol in user.UsuarioRoles) {
+    new Claim(ClaimTypes.Role, rol.Rol.RolNombre);
+}
+```
+
+**Source**: `Appi_MisMinistros/Repositorio/Implementacion/JwTokenRepositorio.cs:29-39`
+
+<Note>
+  Each role assigned to a user is added as a separate `ClaimTypes.Role` claim in the JWT token, enabling role-based authorization throughout the application.
+</Note>
+
+## Role Information in Login Response
+
+When a user logs in, their primary role is returned in the API response:
+
+```csharp
+string rol_ = "";
+foreach (var rol in usuario.UsuarioRoles)
+{
+    rol_ = rol.Rol.RolNombre;
+}
+
+return Ok(new
+{
+    token,
+    user = new
+    {
+        usuario.IdUsuario,
+        usuario.Nombre,
+        rol_
+    }
+});
+```
+
+**Source**: `Appi_MisMinistros/Controllers/AccesoController.cs:58-73`
+
+<Warning>
+  The current implementation only returns the last role in the collection. If a user has multiple roles, consider returning all roles in the response.
+</Warning>
+
+## Implementing Authorization
+
+With roles included in JWT claims, you can use ASP.NET Core's authorization attributes:
+
+<CodeGroup>
+```csharp Authorize Single Role
+[Authorize(Roles = "Admin")]
+public async Task<ActionResult> AdminOnlyAction()
+{
+    // Only users with Admin role can access
+    return Ok();
+}
+```
+
+```csharp Authorize Multiple Roles
+[Authorize(Roles = "Admin,Moderator")]
+public async Task<ActionResult> ModeratorAction()
+{
+    // Users with Admin OR Moderator roles can access
+    return Ok();
+}
+```
+
+```csharp Check Role in Code
+public async Task<ActionResult> ConditionalAction()
+{
+    if (User.IsInRole("Admin"))
+    {
+        // Admin-specific logic
+    }
+    else if (User.IsInRole("User"))
+    {
+        // User-specific logic
+    }
+    
+    return Ok();
+}
+```
+</CodeGroup>
+
+## Common Role Examples
+
+<AccordionGroup>
+  <Accordion title="Administrator (Admin)">
+    Full system access with permissions to:
+    - Manage all users and roles
+    - Configure system settings
+    - View all job postings and applications
+    - Access administrative dashboards
+  </Accordion>
+  
+  <Accordion title="Employer">
+    Business or organization representative with permissions to:
+    - Create and manage job postings
+    - View and manage applications
+    - Search candidate profiles
+    - Manage company information
+  </Accordion>
+  
+  <Accordion title="Job Seeker">
+    Individual looking for employment with permissions to:
+    - Create and update resume/profile
+    - Search and apply for jobs
+    - Track application status
+    - Receive job alerts
+  </Accordion>
+  
+  <Accordion title="Moderator">
+    Content management role with permissions to:
+    - Review and approve job postings
+    - Moderate user-generated content
+    - Handle reported content
+    - Support users
+  </Accordion>
+</AccordionGroup>
+
+## Repository Pattern
+
+The `RolRepositorio` class handles role data access:
+
+```csharp
+public class RolRepositorio
+{
+    // Implementation details
+}
+```
+
+**Source**: `Appi_MisMinistros/Repositorio/Implementacion/RolRepositorio.cs:3-5`
+
+<Note>
+  The repository should implement an `IRol` interface providing methods for:
+  - Creating new roles
+  - Retrieving roles by ID or name
+  - Assigning roles to users
+  - Removing role assignments
+</Note>
+
+## Data Annotations
+
+The `Rol` model uses the following data annotations:
+
+<CodeGroup>
+```csharp [Key]
+[Key]
+public int IdRol { get; set; }
+```
+
+```csharp [Required]
+[Required]
+public string RolNombre { get; set; }
+```
+
+```csharp [Display]
+[Display(Name = "Rol")]
+public string RolNombre { get; set; }
+```
+</CodeGroup>
+
+### Attribute Descriptions
+
+- **[Key]**: Designates `IdRol` as the primary key
+- **[Required]**: Ensures `RolNombre` cannot be null or empty
+- **[Display]**: Sets the display name for the property in UI
+
+## Role Management Workflow
+
+<Steps>
+  <Step title="Create Role">
+    Create a new role in the system with a unique `RolNombre`:
+    
+    ```csharp
+    var role = new Rol
+    {
+        RolNombre = "Employer"
+    };
+    // Save to database via repository
+    ```
+  </Step>
+  
+  <Step title="Assign Role to User">
+    Create a `UsuarioRol` entry linking the user and role:
+    
+    ```csharp
+    var usuarioRol = new UsuarioRol
+    {
+        UsuarioId = "01-1234-5678",
+        RolId = 2
+    };
+    // Save to database via repository
+    ```
+  </Step>
+  
+  <Step title="User Logs In">
+    During authentication, roles are loaded with the user entity and included in the JWT token as claims.
+  </Step>
+  
+  <Step title="Authorization Check">
+    Protected endpoints verify the user's role claims against required roles using `[Authorize]` attributes.
+  </Step>
+  
+  <Step title="Access Granted/Denied">
+    Users with appropriate roles gain access; others receive 403 Forbidden responses.
+  </Step>
+</Steps>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Role Naming" icon="tag">
+    Use clear, descriptive role names that reflect permissions (e.g., "Admin", "Employer", not "Role1").
+  </Card>
+  
+  <Card title="Principle of Least Privilege" icon="shield-halved">
+    Assign users the minimum roles necessary for their responsibilities.
+  </Card>
+  
+  <Card title="Role Hierarchy" icon="layer-group">
+    Consider implementing role inheritance (e.g., Admin inherits all Moderator permissions).
+  </Card>
+  
+  <Card title="Audit Role Changes" icon="clock-rotate-left">
+    Log all role assignments and removals for security auditing.
+  </Card>
+</CardGroup>
+
+## Example Role Data
+
+### Roles Table
+
+| IdRol | RolNombre |
+|-------|----------|
+| 1     | Admin    |
+| 2     | Employer |
+| 3     | JobSeeker|
+| 4     | Moderator|
+
+### UsuarioRol Table
+
+| UsuarioId    | RolId |
+|--------------|-------|
+| 01-1234-5678 | 1     |
+| 02-5678-9012 | 2     |
+| 02-5678-9012 | 4     |
+| 03-9012-3456 | 3     |
+
+In this example:
+- User `01-1234-5678` has the Admin role
+- User `02-5678-9012` has both Employer and Moderator roles
+- User `03-9012-3456` has the JobSeeker role
+
+## Policy-Based Authorization
+
+For more complex authorization scenarios, consider implementing policy-based authorization:
+
+```csharp
+// In Program.cs
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("RequireAdminRole", policy =>
+        policy.RequireRole("Admin"));
+    
+    options.AddPolicy("RequireEmployerOrAdmin", policy =>
+        policy.RequireRole("Admin", "Employer"));
+});
+
+// In Controller
+[Authorize(Policy = "RequireEmployerOrAdmin")]
+public async Task<ActionResult> EmployerAction()
+{
+    return Ok();
+}
+```
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/features/authentication">
+    Learn how roles are included in JWT tokens
+  </Card>
+  
+  <Card title="User Management" icon="users" href="/features/user-management">
+    Understand user creation and structure
+  </Card>
+</CardGroup>

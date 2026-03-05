@@ -1,0 +1,363 @@
+---
+title: 'User Management'
+description: 'User model structure, validation rules, and user creation workflow'
+---
+
+## Overview
+
+The user management system in Bolsa de Empleo MisMinistros handles user creation, validation, and data persistence. The system uses a comprehensive `Usuario` model with strict validation rules and follows the repository pattern for data access.
+
+## Usuario Model Structure
+
+The `Usuario` class defines the core user entity with validation attributes:
+
+```csharp
+public class Usuario
+{
+    [Key]
+    [Required(ErrorMessage ="Numero de cedula requerido")]
+    [RegularExpression("^(0\\d{1}-\\d{4}-\\d{4})$")]
+    public string IdUsuario { get; set; }
+    
+    [Required(ErrorMessage = "Nombre Requerido")]
+    public string Nombre { get; set; }
+    
+    [Required(ErrorMessage = "Primer apellidorequerido")]
+    public string PrimerApellido { get; set; }
+    
+    [Required(ErrorMessage = "segundo apellido requerido")]
+    public string SegundoApellido { get; set; }
+    
+    public string Correo { get; set; }
+    
+    public string Clave { get; set; }
+    
+    public ICollection<UsuarioRol> UsuarioRoles { get; set; }
+}
+```
+
+**Source**: `Appi_MisMinistros/Models/Usuario.cs:5-22`
+
+## User Fields
+
+<ParamField path="IdUsuario" type="string" required>
+  **Primary Key** - User's national identification number (cédula)
+  
+  - Must follow format: `0X-XXXX-XXXX` where X is a digit
+  - Example: `01-1234-5678`
+  - Validated with regex: `^(0\d{1}-\d{4}-\d{4})$`
+  - Required field with custom error message
+</ParamField>
+
+<ParamField path="Nombre" type="string" required>
+  User's first name
+  
+  - Required field
+  - Error message: "Nombre Requerido"
+</ParamField>
+
+<ParamField path="PrimerApellido" type="string" required>
+  User's first surname (paternal surname)
+  
+  - Required field
+  - Error message: "Primer apellidorequerido"
+</ParamField>
+
+<ParamField path="SegundoApellido" type="string" required>
+  User's second surname (maternal surname)
+  
+  - Required field
+  - Error message: "segundo apellido requerido"
+</ParamField>
+
+<ParamField path="Correo" type="string">
+  User's email address
+  
+  - Used for login authentication
+  - No built-in validation (consider adding email format validation)
+</ParamField>
+
+<ParamField path="Clave" type="string">
+  User's password (hashed)
+  
+  - Stored securely (ensure proper hashing in implementation)
+  - Used for login authentication
+</ParamField>
+
+<ParamField path="UsuarioRoles" type="ICollection<UsuarioRol>">
+  Collection of roles assigned to the user
+  
+  - Navigation property for many-to-many relationship
+  - See [Role-Based Access Control](/features/roles) for details
+</ParamField>
+
+## Cedula Validation
+
+The `IdUsuario` field uses a specific regex pattern for Costa Rican national identification:
+
+<CodeGroup>
+```regex Pattern
+^(0\d{1}-\d{4}-\d{4})$
+```
+
+```text Valid Examples
+01-1234-5678
+02-5678-9012
+09-0000-1111
+```
+
+```text Invalid Examples
+1-1234-5678      (missing leading zero)
+01-123-5678      (wrong format)
+011234-5678      (missing hyphens)
+10-1234-5678     (first digit must be 0)
+```
+</CodeGroup>
+
+### Pattern Breakdown
+
+- `^` - Start of string
+- `0` - Must start with zero
+- `\d{1}` - Followed by exactly one digit (1-9)
+- `-` - Hyphen separator
+- `\d{4}` - Four digits
+- `-` - Hyphen separator
+- `\d{4}` - Four digits
+- `$` - End of string
+
+<Warning>
+  The cedula format is strictly enforced. Ensure users enter the complete format with hyphens (e.g., `01-1234-5678`).
+</Warning>
+
+## User Creation Form
+
+The web application provides a user creation form with built-in validation:
+
+```html
+<form asp-action="CrearUsuario" method="post" asp-controller="Home">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    
+    <div class="form-group">
+        <label asp-for="IdUsuario" class="control-label"></label>
+        <input asp-for="IdUsuario" class="form-control" />
+        <span asp-validation-for="IdUsuario" class="text-danger"></span>
+    </div>
+    
+    <div class="form-group">
+        <label asp-for="Nombre" class="control-label"></label>
+        <input asp-for="Nombre" class="form-control" />
+        <span asp-validation-for="Nombre" class="text-danger"></span>
+    </div>
+    
+    <div class="form-group">
+        <label asp-for="PrimerApellido" class="control-label"></label>
+        <input asp-for="PrimerApellido" class="form-control" />
+        <span asp-validation-for="PrimerApellido" class="text-danger"></span>
+    </div>
+    
+    <div class="form-group">
+        <label asp-for="SegundoApellido" class="control-label"></label>
+        <input asp-for="SegundoApellido" class="form-control" />
+        <span asp-validation-for="SegundoApellido" class="text-danger"></span>
+    </div>
+    
+    <div class="form-group">
+        <input type="submit" value="Create" class="btn btn-primary" />
+    </div>
+</form>
+```
+
+**Source**: `WebMisMinistros/Views/Home/CrearUsuario.cshtml:21-46`
+
+### Form Features
+
+<CardGroup cols={2}>
+  <Card title="Tag Helpers" icon="tag">
+    Uses ASP.NET Core Tag Helpers for automatic model binding and validation message display.
+  </Card>
+  
+  <Card title="Client-Side Validation" icon="circle-check">
+    Includes validation scripts partial for immediate user feedback.
+  </Card>
+  
+  <Card title="Bootstrap Styling" icon="paint-brush">
+    Styled with Bootstrap CSS classes for responsive design.
+  </Card>
+  
+  <Card title="Model Binding" icon="link">
+    Automatically binds form fields to `Usuario` model properties.
+  </Card>
+</CardGroup>
+
+<Note>
+  The form includes validation scripts referenced at the bottom:
+  ```cshtml
+  @section Scripts {
+      @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+  }
+  ```
+  **Source**: `WebMisMinistros/Views/Home/CrearUsuario.cshtml:65-67`
+</Note>
+
+## Validation Rules Summary
+
+<AccordionGroup>
+  <Accordion title="Required Fields Validation">
+    The following fields must be provided:
+    
+    - **IdUsuario**: "Numero de cedula requerido"
+    - **Nombre**: "Nombre Requerido"
+    - **PrimerApellido**: "Primer apellidorequerido"
+    - **SegundoApellido**: "segundo apellido requerido"
+    
+    Missing any required field will prevent form submission and display the corresponding error message.
+  </Accordion>
+  
+  <Accordion title="Format Validation">
+    **IdUsuario** must match the cedula format:
+    
+    - Regex: `^(0\d{1}-\d{4}-\d{4})$`
+    - Format: `0X-XXXX-XXXX`
+    - Example: `01-1234-5678`
+    
+    Invalid format will prevent form submission with a validation error.
+  </Accordion>
+  
+  <Accordion title="Optional Fields">
+    The following fields are optional but recommended:
+    
+    - **Correo**: Email address (required for login)
+    - **Clave**: Password (required for login)
+    
+    Consider adding validation attributes for these fields to ensure data quality.
+  </Accordion>
+</AccordionGroup>
+
+## Repository Pattern
+
+The application uses the repository pattern for data access abstraction:
+
+```csharp
+public class UsuarioRepositorio
+{
+    // Implementation details
+}
+```
+
+**Source**: `Appi_MisMinistros/Repositorio/Implementacion/UsuarioRepositorio.cs:3-5`
+
+<Note>
+  The repository implementation follows the dependency injection pattern and should implement an `IUsuario` interface for testability and maintainability.
+</Note>
+
+## User Creation Workflow
+
+<Steps>
+  <Step title="User Accesses Creation Form">
+    Navigate to the user creation page in the web application.
+  </Step>
+  
+  <Step title="Enter User Information">
+    Fill in all required fields:
+    - Cédula (IdUsuario) in format `0X-XXXX-XXXX`
+    - First name (Nombre)
+    - First surname (PrimerApellido)
+    - Second surname (SegundoApellido)
+  </Step>
+  
+  <Step title="Client-Side Validation">
+    The form validates input on the client side using validation attributes and JavaScript validation scripts.
+  </Step>
+  
+  <Step title="Form Submission">
+    Submit the form to the `CrearUsuario` action in the `Home` controller.
+  </Step>
+  
+  <Step title="Server-Side Validation">
+    The server validates the model state and checks all validation attributes.
+  </Step>
+  
+  <Step title="Database Persistence">
+    If validation passes, the user record is saved to the database via the repository pattern.
+  </Step>
+  
+  <Step title="Role Assignment">
+    Assign roles to the newly created user through the `UsuarioRol` relationship.
+  </Step>
+</Steps>
+
+## Data Annotations Reference
+
+The `Usuario` model uses several data annotation attributes:
+
+<CodeGroup>
+```csharp [Key]
+[Key]
+public string IdUsuario { get; set; }
+```
+
+```csharp [Required]
+[Required(ErrorMessage = "Custom error message")]
+public string Nombre { get; set; }
+```
+
+```csharp [RegularExpression]
+[RegularExpression("^(0\\d{1}-\\d{4}-\\d{4})$")]
+public string IdUsuario { get; set; }
+```
+</CodeGroup>
+
+### Attribute Descriptions
+
+- **[Key]**: Designates the property as the primary key
+- **[Required]**: Ensures the field is not null or empty
+- **[RegularExpression]**: Validates the field against a regex pattern
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Password Hashing" icon="lock">
+    Always hash passwords before storing them in the `Clave` field. Use BCrypt, Argon2, or PBKDF2.
+  </Card>
+  
+  <Card title="Email Validation" icon="envelope">
+    Add `[EmailAddress]` attribute to the `Correo` field to validate email format.
+  </Card>
+  
+  <Card title="Unique Constraints" icon="fingerprint">
+    Ensure `Correo` is unique in the database to prevent duplicate accounts.
+  </Card>
+  
+  <Card title="Audit Fields" icon="clock">
+    Consider adding CreatedDate and ModifiedDate fields for auditing purposes.
+  </Card>
+</CardGroup>
+
+## Example User Creation
+
+```json
+{
+  "idUsuario": "01-1234-5678",
+  "nombre": "Juan",
+  "primerApellido": "Pérez",
+  "segundoApellido": "Rodríguez",
+  "correo": "juan.perez@example.com",
+  "clave": "hashed_password_here"
+}
+```
+
+<Warning>
+  Never store passwords in plain text. The `Clave` field should always contain a securely hashed password.
+</Warning>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/features/authentication">
+    Learn about JWT authentication and login
+  </Card>
+  
+  <Card title="Role Management" icon="user-shield" href="/features/roles">
+    Understand role assignment and permissions
+  </Card>
+</CardGroup>

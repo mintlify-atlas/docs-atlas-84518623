@@ -1,0 +1,334 @@
+---
+title: 'Authentication System'
+description: 'JWT-based authentication with secure cookie storage and token validation'
+---
+
+## Overview
+
+Bolsa de Empleo MisMinistros implements a robust JWT (JSON Web Token) authentication system for both the API and web application. The system uses secure cookie-based token storage with comprehensive validation parameters.
+
+## Authentication Architecture
+
+The authentication system consists of:
+
+- **JWT Token Generation**: Creates signed tokens with user claims
+- **Secure Cookie Storage**: HttpOnly, Secure, and SameSite cookies
+- **Token Validation**: Issuer, Audience, and Lifetime validation
+- **Session Management**: 30-minute idle timeout for web sessions
+
+## JWT Token Generation
+
+The `JwTokenRepositorio` class handles JWT token generation with the following implementation:
+
+```csharp
+public async Task<string> GenerarToken(Usuario user)
+{
+    var securityKey = new SymmetricSecurityKey(
+        Encoding.UTF8.GetBytes(_config["Jwt:SecretKey"]!)
+    );
+    var credentials = new SigningCredentials(
+        securityKey, 
+        SecurityAlgorithms.HmacSha256
+    );
+
+    var userClaims = new List<Claim>
+    {
+        new Claim(ClaimTypes.NameIdentifier, user.IdUsuario.ToString()),
+        new Claim(ClaimTypes.Name, user.Nombre),
+        new Claim(ClaimTypes.Email, user.Correo)
+    };
+
+    foreach (var rol in user.UsuarioRoles) {
+        new Claim(ClaimTypes.Role, rol.Rol.RolNombre);
+    }
+
+    var token = new JwtSecurityToken(
+        issuer: _config["Jwt:Issuer"],
+        audience: _config["Jwt:Audience"],
+        claims: userClaims,
+        expires: DateTime.Now.AddDays(5),
+        signingCredentials: credentials
+    );
+
+    return new JwtSecurityTokenHandler().WriteToken(token);
+}
+```
+
+**Source**: `Appi_MisMinistros/Repositorio/Implementacion/JwTokenRepositorio.cs:21-54`
+
+### Token Claims
+
+Each JWT token includes the following claims:
+
+- **NameIdentifier**: User's cedula (IdUsuario)
+- **Name**: User's first name
+- **Email**: User's email address
+- **Role**: User's assigned roles (multiple roles supported)
+
+### Token Expiration
+
+Tokens are valid for **5 days** from generation, as configured in line 46 of `JwTokenRepositorio.cs`.
+
+## Authentication Flow
+
+<Steps>
+  <Step title="User Submits Credentials">
+    The user provides their email (`Correo`) and password (`Clave`) to the login endpoint:
+    
+    ```csharp
+    [AllowAnonymous]
+    [HttpPost("auth/login")]
+    public async Task<ActionResult> Login([FromBody] Login userlogin)
+    {
+        if (!ModelState.IsValid) {
+            return BadRequest(ModelState);
+        }
+        
+        string correo = userlogin.Correo;
+        string clave = userlogin.Clave;
+        
+        Usuario usuario = await _ilogin.Login(correo, clave);
+        // ...
+    }
+    ```
+    
+    **Source**: `Appi_MisMinistros/Controllers/AccesoController.cs:26-40`
+  </Step>
+
+  <Step title="Credentials Validation">
+    The system validates credentials through the `Ilogin` service, which verifies the email and password combination against the database.
+  </Step>
+
+  <Step title="JWT Token Generation">
+    Upon successful validation, a JWT token is generated with the user's claims:
+    
+    ```csharp
+    if (usuario != null)
+    {
+        token = await _jwtoken.GenerarToken(usuario);
+    }
+    ```
+    
+    **Source**: `Appi_MisMinistros/Controllers/AccesoController.cs:42-52`
+  </Step>
+
+  <Step title="Secure Cookie Storage">
+    The token is stored in an HttpOnly cookie with strict security settings:
+    
+    ```csharp
+    var cookieOptions = new CookieOptions
+    {
+        HttpOnly = true,
+        Secure = true, // Importante en producción con HTTPS
+        SameSite = SameSiteMode.Strict,
+        Expires = DateTime.UtcNow.AddHours(1)
+    };
+    
+    Response.Cookies.Append("JwtToken", token, cookieOptions);
+    ```
+    
+    **Source**: `Appi_MisMinistros/Controllers/AccesoController.cs:45-54`
+  </Step>
+
+  <Step title="Response with User Data">
+    The API returns the token and user information:
+    
+    ```csharp
+    string rol_ = "";
+    foreach (var rol in usuario.UsuarioRoles)
+    {
+        rol_ = rol.Rol.RolNombre;
+    }
+    
+    return Ok(new
+    {
+        token,
+        user = new
+        {
+            usuario.IdUsuario,
+            usuario.Nombre,
+            rol_
+        }
+    });
+    ```
+    
+    **Source**: `Appi_MisMinistros/Controllers/AccesoController.cs:58-73`
+  </Step>
+</Steps>
+
+## Cookie Security Settings
+
+The authentication system implements multiple layers of cookie security:
+
+<CardGroup cols={2}>
+  <Card title="HttpOnly" icon="shield-check">
+    Prevents JavaScript access to the token cookie, protecting against XSS attacks.
+  </Card>
+  
+  <Card title="Secure" icon="lock">
+    Ensures cookies are only transmitted over HTTPS connections in production.
+  </Card>
+  
+  <Card title="SameSite: Strict" icon="ban">
+    Prevents CSRF attacks by restricting cookie transmission to same-site requests.
+  </Card>
+  
+  <Card title="1-Hour Expiration" icon="clock">
+    Cookie automatically expires after 1 hour, requiring re-authentication.
+  </Card>
+</CardGroup>
+
+<Warning>
+  The `Secure` flag is crucial for production environments. Ensure your application runs over HTTPS to protect authentication tokens.
+</Warning>
+
+## Token Validation Configuration
+
+The API validates incoming JWT tokens using comprehensive validation parameters:
+
+```csharp
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = builder.Configuration["Jwt:Issuer"],
+        ValidAudience = builder.Configuration["Jwt:Audience"],
+        IssuerSigningKey = new SymmetricSecurityKey(
+            Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"])
+        )
+    };
+});
+```
+
+**Source**: `Appi_MisMinistros/Program.cs:30-50`
+
+### Validation Parameters
+
+- **ValidateIssuer**: Verifies the token was issued by the configured issuer
+- **ValidateAudience**: Ensures the token is intended for this application
+- **ValidateLifetime**: Checks the token hasn't expired
+- **ValidateIssuerSigningKey**: Validates the token signature using the secret key
+
+<Note>
+  All JWT configuration values (Issuer, Audience, SecretKey) are stored in `appsettings.json` and should be kept secure in production environments.
+</Note>
+
+## Session Management (Web Application)
+
+The web application (`WebMisMinistros`) uses ASP.NET Core sessions to store JWT tokens:
+
+```csharp
+builder.Services.AddSession(options =>
+{
+    options.IdleTimeout = TimeSpan.FromMinutes(30);
+    options.Cookie.HttpOnly = true;
+    options.Cookie.IsEssential = true;
+});
+```
+
+**Source**: `WebMisMinistros/Program.cs:15-20`
+
+### Session Configuration
+
+- **IdleTimeout**: 30 minutes of inactivity before session expires
+- **HttpOnly Cookie**: Prevents JavaScript access to session cookie
+- **IsEssential**: Session functions without explicit cookie consent
+
+### Token Storage in Session
+
+After successful login, the web application stores the JWT token in the session:
+
+```csharp
+var jwtk = await _ilogin.Login(user);
+if(jwtk != null)
+    HttpContext.Session.SetString("jwtk", jwtk.token);
+```
+
+**Source**: `WebMisMinistros/Controllers/AccesoController.cs:50-52`
+
+## Login Model
+
+The login request uses a simple model structure:
+
+```csharp
+public class Login
+{
+    public string Correo { get; set; }
+    public string Clave { get; set; }
+}
+```
+
+**Source**: `Appi_MisMinistros/Models/Login.cs:3-8`
+
+## API Endpoints
+
+### POST /api/Acceso/auth/login
+
+Authenticates a user and returns a JWT token.
+
+**Request Body**:
+```json
+{
+  "correo": "user@example.com",
+  "clave": "password123"
+}
+```
+
+**Response**:
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "idUsuario": "01-1234-5678",
+    "nombre": "Juan",
+    "rol_": "Admin"
+  }
+}
+```
+
+**Authorization**: Anonymous (no authentication required)
+
+<Note>
+  The endpoint is decorated with `[AllowAnonymous]` to permit unauthenticated access for login purposes.
+</Note>
+
+## Security Best Practices
+
+<AccordionGroup>
+  <Accordion title="Use HTTPS in Production">
+    The `Secure` cookie flag requires HTTPS. Always deploy with SSL/TLS certificates in production environments.
+  </Accordion>
+  
+  <Accordion title="Rotate Secret Keys">
+    Regularly rotate the JWT secret key stored in `appsettings.json`. Use environment variables or Azure Key Vault for production secrets.
+  </Accordion>
+  
+  <Accordion title="Monitor Token Expiration">
+    Tokens expire after 5 days. Implement refresh token logic if longer sessions are required.
+  </Accordion>
+  
+  <Accordion title="Validate All Claims">
+    Always verify user roles and claims on protected endpoints using `[Authorize]` attributes.
+  </Accordion>
+</AccordionGroup>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="User Management" icon="users" href="/features/user-management">
+    Learn about user models and creation
+  </Card>
+  
+  <Card title="Role-Based Access Control" icon="shield" href="/features/roles">
+    Understand role assignment and enforcement
+  </Card>
+</CardGroup>

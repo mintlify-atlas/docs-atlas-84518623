@@ -1,0 +1,88 @@
+---
+title: "Introduction"
+description: "Welcome to Bolsa de Empleo MisMinistros - A comprehensive job board and employment management system for MisMinistros Costa Rica"
+---
+
+## Overview
+
+Bolsa de Empleo MisMinistros is a full-stack job board and employment management system designed for MisMinistros Costa Rica. Built with ASP.NET Core, it provides a robust platform for managing job postings, user accounts, and role-based access control.
+
+The system consists of two main components:
+
+- **WebMisMinistros**: ASP.NET Core MVC frontend with AdminLTE template
+- **Appi_MisMinistros**: REST API backend with JWT authentication and Swagger documentation
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get up and running in minutes with our step-by-step guide
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/auth/login">
+    Explore the REST API endpoints and authentication
+  </Card>
+  <Card title="Authentication" icon="shield" href="/features/authentication">
+    Learn about JWT-based authentication and security
+  </Card>
+  <Card title="Deployment" icon="docker" href="/deployment/docker">
+    Deploy the application using Docker containers
+  </Card>
+</CardGroup>
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="JWT Authentication" icon="key">
+    Secure JWT-based authentication with HttpOnly cookie storage and session management
+  </Card>
+  <Card title="Role-Based Access Control" icon="users">
+    Granular permissions system with Usuario and Rol models for managing user access
+  </Card>
+  <Card title="Modern Frontend" icon="browser">
+    Responsive MVC interface built with AdminLTE template for an excellent user experience
+  </Card>
+  <Card title="REST API" icon="server">
+    Comprehensive REST API with Swagger documentation for easy integration
+  </Card>
+  <Card title="Entity Framework Core" icon="database">
+    Database-first approach with Entity Framework Core and SQL Server
+  </Card>
+  <Card title="Docker Support" icon="docker">
+    Containerized deployment for consistent environments across development and production
+  </Card>
+</CardGroup>
+
+## Technology Stack
+
+The application is built with modern technologies:
+
+- **Backend**: ASP.NET Core 8.0, C#
+- **Frontend**: ASP.NET MVC, AdminLTE, Bootstrap
+- **Database**: SQL Server with Entity Framework Core
+- **Authentication**: JWT (JSON Web Tokens)
+- **API Documentation**: Swagger/OpenAPI
+- **Containerization**: Docker
+
+## Architecture
+
+The system follows a clean architecture pattern with clear separation of concerns:
+
+```
+Bolsa_Empleo_MisMinistrosCR/
+├── Appi_MisMinistros/          # REST API Backend
+│   ├── Controllers/             # API endpoints
+│   ├── Models/                  # Data models
+│   ├── Repositorio/            # Repository pattern implementation
+│   └── Data/                   # Database context
+└── WebMisMinistros/            # MVC Frontend
+    ├── Controllers/             # MVC controllers
+    ├── Views/                  # Razor views
+    ├── Models/                 # View models
+    └── wwwroot/                # Static assets
+```
+
+## Getting Started
+
+Ready to get started? Check out our [Quick Start Guide](/quickstart) to set up your development environment and run the application locally.
+
+<Note>
+  This system requires .NET 8.0 SDK and SQL Server. Make sure you have these prerequisites installed before proceeding.
+</Note>
