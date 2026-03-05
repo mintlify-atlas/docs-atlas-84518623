@@ -1,0 +1,74 @@
+{
+  "projectType": "saas",
+  "projectName": "Bolsa de Empleo MisMinistros",
+  "projectDescription": "A job board and employment management system for MisMinistros Costa Rica with user authentication and role-based access control.",
+  "theme": "linden",
+  "primaryColor": "#0066CC",
+  "lightColor": "#4A90E2",
+  "darkColor": "#003D7A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/authentication",
+              "features/user-management",
+              "features/roles"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/setup",
+              "deployment/configuration",
+              "deployment/docker"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth/login"
+            ]
+          },
+          {
+            "group": "Users",
+            "pages": [
+              "api/users/overview"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "JWT-based authentication with secure cookie storage",
+    "Role-based access control with Usuario and Rol models",
+    "ASP.NET Core MVC frontend with AdminLTE template",
+    "REST API backend with Swagger documentation",
+    "Entity Framework Core with SQL Server database",
+    "Docker containerization support"
+  ],
+  "publicApiSurface": [
+    "POST /api/Acceso/auth/login - Authenticate user and receive JWT token",
+    "GET /api/Usuarios/GetAll - Retrieve all users",
+    "GET /api/Usuarios/{id} - Get user by ID",
+    "POST /api/Usuarios - Create new user",
+    "PUT /api/Usuarios/{id} - Update user",
+    "DELETE /api/Usuarios/{id} - Delete user"
+  ]
+}
