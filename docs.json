@@ -35,7 +35,8 @@
             "pages": [
               "features/authentication",
               "features/user-management",
-              "features/roles"
+              "features/roles",
+              "features/web-interface"
             ]
           },
           {

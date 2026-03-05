@@ -1,0 +1,224 @@
+---
+title: 'Web Interface'
+description: 'User-facing web application built with ASP.NET MVC and AdminLTE template'
+---
+
+## Overview
+
+The web interface (`WebMisMinistros`) provides a browser-based user interface for interacting with the Bolsa de Empleo system. Built with ASP.NET Core MVC and the AdminLTE template, it offers a responsive, professional interface for users to access the job board.
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Login Interface" icon="right-to-bracket">
+    Secure login form with session-based authentication
+  </Card>
+  <Card title="User Registration" icon="user-plus">
+    Create new user accounts with validation
+  </Card>
+  <Card title="Responsive Design" icon="mobile">
+    AdminLTE template ensures mobile-friendly layouts
+  </Card>
+  <Card title="Session Management" icon="clock">
+    30-minute idle timeout for security
+  </Card>
+</CardGroup>
+
+## Login Page
+
+The login page is the default entry point for the application, located at `/Acceso/Login`.
+
+### Features
+
+- Email and password authentication
+- Form validation with error messages
+- Integration with backend JWT authentication
+- Session token storage
+- Redirect to home dashboard on successful login
+
+### Login Flow
+
+<Steps>
+  <Step title="User enters credentials">
+    The user provides their email (Correo) and password (Clave) in the login form.
+  </Step>
+  
+  <Step title="Form submission">
+    Credentials are submitted to the `AccesoController.Login` POST endpoint.
+  </Step>
+  
+  <Step title="API authentication">
+    The web application calls the backend API `/api/Acceso/auth/login` to authenticate.
+  </Step>
+  
+  <Step title="Token storage">
+    On success, the JWT token is stored in the session for subsequent requests.
+    
+    ```csharp
+    HttpContext.Session.SetString("jwtk", jwtk.token);
+    ```
+  </Step>
+  
+  <Step title="Redirect to dashboard">
+    User is redirected to the home dashboard (`/Home/Index`).
+  </Step>
+</Steps>
+
+### Implementation Details
+
+```csharp WebMisMinistros/Controllers/AccesoController.cs
+[HttpPost]
+public async Task<ActionResult> Login(Login_ user)
+{
+    string Rol = "";
+
+    if (String.IsNullOrEmpty(user.Correo) || String.IsNullOrEmpty(user.Clave)) {
+        return RedirectToAction("Login");
+    }
+
+    try {
+        // Calls backend API and receives JWT token
+        var jwtk = await _ilogin.Login(user);
+        if(jwtk != null)
+            HttpContext.Session.SetString("jwtk", jwtk.token);
+    }
+    catch {
+        // Error handling
+    }
+
+    return RedirectToAction("Index","Home");
+}
+```
+
+<Note>
+  The web application acts as a client to the API backend, storing the JWT token in the HTTP session for authenticated requests.
+</Note>
+
+## User Registration
+
+The user registration feature allows creating new user accounts through the `/Home/CrearUsuario` page.
+
+### Form Fields
+
+The registration form includes validation for all required fields:
+
+<ParamField path="IdUsuario" type="string" required>
+  Costa Rican cedula (national ID) in format: `0X-XXXX-XXXX`
+  
+  Validated with regex: `^(0\d{1}-\d{4}-\d{4})$`
+</ParamField>
+
+<ParamField path="Nombre" type="string" required>
+  User's first name
+</ParamField>
+
+<ParamField path="PrimerApellido" type="string" required>
+  User's first surname
+</ParamField>
+
+<ParamField path="SegundoApellido" type="string" required>
+  User's second surname
+</ParamField>
+
+### Registration Form Example
+
+```html CrearUsuario.cshtml (excerpt)
+<form asp-action="CrearUsuario" method="post" asp-controller="Home">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    
+    <div class="form-group">
+        <label asp-for="IdUsuario" class="control-label"></label>
+        <input asp-for="IdUsuario" class="form-control" />
+        <span asp-validation-for="IdUsuario" class="text-danger"></span>
+    </div>
+    
+    <div class="form-group">
+        <label asp-for="Nombre" class="control-label"></label>
+        <input asp-for="Nombre" class="form-control" />
+        <span asp-validation-for="Nombre" class="text-danger"></span>
+    </div>
+    
+    <!-- Additional fields for apellidos -->
+    
+    <div class="form-group">
+        <input type="submit" value="Create" class="btn btn-primary" />
+    </div>
+</form>
+```
+
+### Validation
+
+The form includes client-side and server-side validation:
+
+- **Required fields**: All fields must be filled
+- **Cedula format**: Must match Costa Rican ID pattern
+- **Model validation**: ASP.NET Core model validation attributes enforce rules
+
+<Warning>
+  The current implementation has placeholder code in the controller. Full database integration is needed to persist user registrations.
+</Warning>
+
+## Session Configuration
+
+The web application uses ASP.NET Core session management for authentication state:
+
+```csharp Program.cs
+builder.Services.AddSession(options =>
+{
+    options.IdleTimeout = TimeSpan.FromMinutes(30); // 30-minute timeout
+    options.Cookie.HttpOnly = true; // Security
+    options.Cookie.IsEssential = true; // Required for functionality
+});
+```
+
+### Session Features
+
+- **30-minute idle timeout**: Sessions expire after 30 minutes of inactivity
+- **HttpOnly cookies**: Prevents JavaScript access to session cookies
+- **Essential cookie**: Marked as essential for GDPR compliance
+
+## AdminLTE Template
+
+The web interface uses the AdminLTE template for a professional, responsive design.
+
+### Template Features
+
+- Responsive Bootstrap-based layout
+- Pre-built components (forms, buttons, cards)
+- Dashboard-ready widgets
+- Mobile-friendly navigation
+- Dark and light mode support
+
+### Static Assets
+
+```text
+WebMisMinistros/wwwroot/
+├── AdmindLTE/          # AdminLTE template files
+├── css/                # Custom stylesheets
+├── js/                 # Custom JavaScript
+├── lib/                # Third-party libraries
+└── favicon.ico         # Site favicon
+```
+
+## Routing Configuration
+
+The default route is configured to show the login page:
+
+```csharp Program.cs
+app.MapControllerRoute(
+    name: "default",
+    pattern: "{controller=Acceso}/{action=Login}/");
+```
+
+This ensures unauthenticated users are directed to the login page by default.
+
+## Related Documentation
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/features/authentication">
+    Learn about the JWT authentication system
+  </Card>
+  <Card title="User Management" icon="users" href="/features/user-management">
+    Understand the Usuario model and validation
+  </Card>
+</CardGroup>

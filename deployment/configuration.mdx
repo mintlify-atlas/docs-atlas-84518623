@@ -62,7 +62,7 @@ The API uses Entity Framework Core with SQL Server. Configure the connection str
 
 **Windows Authentication (Recommended for Development):**
 
-```json
+```text
 "ConnectionStrings": {
   "ConexionPorDefecto": "Data Source=.\\SQLEXPRESS;Initial Catalog=DbEmpleoCR;Integrated Security=True;TrustServerCertificate=true"
 }
@@ -70,7 +70,7 @@ The API uses Entity Framework Core with SQL Server. Configure the connection str
 
 **SQL Server Authentication:**
 
-```json
+```text
 "ConnectionStrings": {
   "ConexionPorDefecto": "Data Source=your-server.database.windows.net;Initial Catalog=DbEmpleoCR;User Id=your_username;Password=your_password;TrustServerCertificate=true"
 }
@@ -78,7 +78,7 @@ The API uses Entity Framework Core with SQL Server. Configure the connection str
 
 **Azure SQL Database:**
 
-```json
+```text
 "ConnectionStrings": {
   "ConexionPorDefecto": "Server=tcp:your-server.database.windows.net,1433;Initial Catalog=DbEmpleoCR;Persist Security Info=False;User ID=your_username;Password=your_password;MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;"
 }
@@ -136,7 +136,7 @@ JWT (JSON Web Token) authentication is configured in the `Jwt` section and imple
 
 **Token Validation Implementation:**
 
-The API validates tokens using these parameters (`Program.cs:40-49`):
+The API validates tokens using these parameters (Program.cs:40-49):
 
 ```csharp
 options.TokenValidationParameters = new TokenValidationParameters
